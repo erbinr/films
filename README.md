@@ -1,0 +1,183 @@
+# Films
+
+Films — [films.erbinr.com](https://films.erbinr.com). Cloudflare Worker `films` (estáticos + API + crons) y tablas `films_*` en el proyecto Supabase `dfqftitrqwylvuidkefz`.
+
+Sala pequeña para ver cine en casa. Sugerencias del día, catálogo, dónde verlas en Portugal, vistas, para ver y listas. La interfaz está en español (es-ES). El catálogo se puede mirar sin cuenta. Google solo hace falta para guardar.
+
+El navegador habla con Supabase (Auth de Google y las tablas `films_*`). El Worker de Cloudflare no pinta la web: sirve el estático y, en `/api/admin/*`, pide a TMDB la ficha, el tráiler en inglés y la disponibilidad en PT, y la guarda con la service role. Quien ingesta solo manda título y año, o un id, más las notas de IMDb y Rotten Tomatoes si las tiene. Esas dos notas no están en TMDB.
+
+No es un producto comercial. El pie de página lleva el aviso de TMDB.
+
+## Arrancar en local
+
+```bash
+npm install
+npm run dev -- --host 127.0.0.1 --port 43127
+```
+
+Abre http://127.0.0.1:43127. Sin la migración y sin Google verás el login. `?demo=1` entra con seis películas de ejemplo que viven solo en ese navegador. No llama a Supabase ni a TMDB.
+
+```bash
+npm test
+npm run build
+```
+
+## Base de datos
+
+Proyecto Supabase compartido con Bucky: `https://dfqftitrqwylvuidkefz.supabase.co`.
+
+No toques las tablas de Bucky (`public.user`, `session`, `account`, `verification`, `profiles`, `accounts`, `categories`, `payment_methods`, `recurring_rules`, `transactions`, `fx_rates`, `crypto_holdings`, `invite_codes`, `invite_redemptions`, `ingest_tokens`, `_migrations`). Esta app solo crea tablas `films_` en `public`, con RLS.
+
+En el SQL editor del proyecto, en este orden:
+
+1. `supabase/migrations/0001_films.sql`
+2. `supabase/migrations/0002_films_profiles.sql`
+3. `supabase/migrations/0003_film_titles.sql`
+4. `supabase/migrations/0004_user_signals.sql`
+5. `supabase/migrations/films_0005_cinema.sql`
+6. `supabase/migrations/films_0006_cinema_batches.sql`
+7. Opcional: `supabase/seed_films.sql`
+
+El seed solo inserta identidad (tmdb id, imdb id, título en inglés, año) y las notas IMDb/RT que no salen de TMDB, más un texto corto de sugerencia para el día en que lo ejecutes. Deja `updated_at` en 2000-01-01 a propósito, para que el primer refresh del Worker rellene póster, sinopsis, tráiler y dónde verlas. No inventa disponibilidad.
+
+`0003_film_titles.sql` añade `original_language`, `title_es` y `title_en` (`title_pt` ya estaba). Después de desplegar, un `POST /api/admin/refresh` rellena esas columnas en las películas que aún no tienen `original_language`, aunque se hayan tocado hace poco. El título grande es el original; debajo van las otras dos lenguas entre ES, PT y EN.
+
+La vía normal de cargar películas es `POST /api/admin/ingest`, no el seed.
+
+Catálogo, disponibilidad y sugerencias: los lee cualquiera (también `anon`). Los escribe el service role, que salta RLS. Vistas, para ver y listas: cada cuenta solo lee y escribe sus filas. Una película está en vistas o en para ver, no en las dos.
+
+## Google
+
+El login normal es Google Identity Services en `films.erbinr.com`: el botón pide un ID token (con nonce) y el cliente llama a `supabase.auth.signInWithIdToken({ provider: 'google', token, nonce })`. El id de cliente es público y está en `wrangler.jsonc` como `GOOGLE_CLIENT_ID`. El navegador lo lee en `GET /api/config`. Si el script de Google no carga, el botón vuelve a `signInWithOAuth`.
+
+En Google Cloud, en el cliente OAuth de tipo aplicación web (`865751711590-jkel1rcteaddsu5dcjm5ote3aoofmshv.apps.googleusercontent.com`):
+
+- Authorized JavaScript origins: `https://films.erbinr.com`. Para probar en local, añade también `http://127.0.0.1:43127`.
+- Authorized redirect URI, solo por el respaldo OAuth: `https://dfqftitrqwylvuidkefz.supabase.co/auth/v1/callback`.
+
+En Supabase, Authentication → Providers → Google:
+
+- Activa el proveedor y pega el client id y el client secret.
+- En Authorized Client IDs tiene que estar ese mismo client id.
+- Skip nonce check se queda apagado.
+
+Authentication → URL configuration (hace falta para el respaldo OAuth):
+
+- Site URL: `https://films.erbinr.com`
+- Redirect URLs: `https://films.erbinr.com` y `https://films.erbinr.com/**`. Para local, `http://127.0.0.1:43127` y `http://127.0.0.1:43127/**`.
+
+Apple se añade en `src/lib/auth-providers.ts` cuando el proveedor esté activo en Supabase.
+
+La clave publicable del cliente ya está en `src/lib/supabase.ts`. No pongas ahí la service role.
+
+## Secretos del Worker
+
+Hacen falta tres, y no van en el repo ni en `wrangler.jsonc`. El primer `wrangler deploy` no los exige, para poder publicar solo con `CLOUDFLARE_API_TOKEN`. Después:
+
+```bash
+npx wrangler secret put TMDB_READ_TOKEN
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+npx wrangler secret put INGEST_TOKEN
+npx wrangler secret put OMDB_API_KEY
+```
+
+`OMDB_API_KEY` es opcional. El deploy funciona sin ella.
+
+Cada `secret put` crea una versión y la publica.
+
+| Secreto | Qué es |
+| --- | --- |
+| `TMDB_READ_TOKEN` | Read access token v4 de TMDB (https://www.themoviedb.org/settings/api). El Worker lo manda como `Authorization: Bearer`. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role del proyecto. Solo en el Worker. Escribe `films_movies`, `films_availability` y `films_daily_suggestions`. |
+| `INGEST_TOKEN` | Un secreto largo que eliges tú. Protege `POST /api/admin/ingest` y `POST /api/admin/refresh`. |
+| `OMDB_API_KEY` | Opcional. Clave de https://www.omdbapi.com/apikey.aspx. El cine la usa para IMDb y Rotten Tomatoes. Sin ella, solo salen si la película ya está en el catálogo. |
+
+Para `wrangler dev`, copia `.dev.vars.example` a `.dev.vars` y rellena los tres. `.dev.vars` no se commitea.
+
+`SUPABASE_URL` sí va en `wrangler.jsonc` porque es pública.
+
+## Desplegar
+
+La cuenta `908f89f96911353b8a509a6597ed2040` ya está en `wrangler.jsonc`. El único secreto de Cloudflare que hace falta en el entorno es el token de API. La zona `erbinr.com` tiene que estar en esa cuenta. El deploy crea el custom domain `films.erbinr.com` (DNS y certificado los pone Cloudflare). Si ese hostname ya tiene un CNAME, hay que quitarlo antes: un custom domain no se crea encima de un CNAME existente.
+
+```bash
+npm install
+npm run build
+export CLOUDFLARE_API_TOKEN=...
+# opcional; si lo exportas, que coincida con wrangler.jsonc:
+# export CLOUDFLARE_ACCOUNT_ID=908f89f96911353b8a509a6597ed2040
+npx wrangler deploy
+```
+
+Eso publica el Worker `films` con los estáticos de `dist/`, fallback de SPA (`assets.not_found_handling = single-page-application`) y las rutas `/api/*` entrando primero al Worker. El cron de los lunes a las 06:00 UTC refresca fichas TMDB. Cada 10 minutos hay otra pasada del cartel de Forum Madeira: una tanda, o nada si ya está fresco.
+
+`npm run deploy` hace el build y luego `wrangler deploy`.
+
+## Ingestar y refrescar
+
+El cuerpo de ingest es título y año, o `tmdb_id` / `imdb_id`. Opcionales: `suggestion_date`, `reason`, `imdb_rating`, `rt_score`. `mark_as_suggestion_for` aplica a las que no traigan fecha propia. Hay un ejemplo en `supabase/ingest_sample.json`. Cambia la fecha al día que quieras en portada.
+
+Por cada película el Worker, con como mucho 3 peticiones a TMDB en paralelo:
+
+1. Resuelve el id (búsqueda por título y año si no viene).
+2. Ficha en `language=es-ES`: título, sinopsis, géneros, duración, director, póster, backdrop, voto medio de TMDB, ids externos e título en portugués si TMDB lo tiene.
+3. Vídeos en `language=en-US`: tráiler de YouTube en inglés.
+4. `watch/providers` de Portugal, que es el dato de JustWatch, mapeado a `netflix`, `prime`, `appletv_plus` y `appletv_store` (`flatrate` → suscripción, `rent` → alquiler, `buy` → compra). El enlace es la página de JustWatch. TMDB no trae precio en euros.
+
+Si TMDB responde 429, reintenta con espera. IMDb y RT solo se escriben cuando vienen en el JSON; un refresh no los borra. La nota de TMDB se enseña en la ficha únicamente si faltan las otras dos.
+
+```bash
+curl -sS -X POST https://films.erbinr.com/api/admin/ingest \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data @supabase/ingest_sample.json
+```
+
+Refresh de lo que lleve más de N días sin tocarse. N por defecto es 7. El máximo es 180, para que la caché de TMDB no pase de seis meses.
+
+```bash
+curl -sS -X POST https://films.erbinr.com/api/admin/refresh \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"older_than_days":7}'
+```
+
+Señales de las cuentas (vistas con nota, para ver, no me interesa y listas), solo con el token de ingestión:
+
+```bash
+curl -sS https://films.erbinr.com/api/admin/user-signals \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+```
+
+## Cinema (Forum Madeira)
+
+La página `/cinema` no pide cuenta. El Worker lee el cartel en JSON, no el HTML:
+
+- Películas del cine: `GET https://www.cinemas.nos.pt/graphql/execute.json/cinemas/getMoviesbyTheaterID;theaterID=d895b009-af87-4393-b9e7-c334e231a903`
+- Sesiones (el mismo agregador que «Ver sessões»): `GET https://www.cinemas.nos.pt/bin/cinemas/render/getMovieSessions.getMovieSessionsAggregator.json?aggregateMovieId=<id>`
+
+El slug de la sala es `cinemas-nos-forum-madeira` (el nombre en minúsculas, espacios por guiones). La ficha para comprar lleva `?cinema=ForumMadeira`.
+
+Las sesiones se guardan primero. TMDB llega en tandas posteriores y se cachea en `films_cinema_bill.tmdb_cache`, no en `films_movies`. El país sale de `production_countries` / `origin_country` en la misma ficha de TMDB. IMDb y Rotten Tomatoes se reutilizan de `films_movies` si la película ya está en el catálogo; si no, y existe `OMDB_API_KEY`, una petición a OMDb por película, también en tandas y cacheada. No hace falta migración nueva.
+
+Cada invocación gasta como mucho 36 subrequests (el plan Free corta a los 50). Un cartel de unas 20 películas sale en unas 5 invocaciones la primera vez, y en 2 cuando la caché de TMDB ya existe. El cron de cada 10 minutos sigue solo; `POST /api/admin/cinema/refresh` avanza una tanda y responde `done` / `pending`. `GET /api/cinema` devuelve lo que haya guardado y, como mucho, arranca una tanda en segundo plano.
+
+```bash
+curl -sS https://films.erbinr.com/api/admin/cinema \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+
+curl -sS -X POST https://films.erbinr.com/api/admin/cinema/refresh \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+```
+
+El cron de los lunes 06:00 UTC ejecuta ese refresh de fichas con 7 días. Como máximo 200 películas por pasada. El cartel del cine va en el cron de cada 10 minutos.
+
+La respuesta es un resumen por película: `status` (`upserted` o `error`), `tmdb_id`, `movie_id`, título, disponibilidad y, si aplica, la sugerencia.
+
+## Qué queda por hacer a mano
+
+- Aplicar las migraciones, incluida `supabase/migrations/films_0006_cinema_batches.sql`, y repetir `POST /api/admin/cinema/refresh` hasta que `pending` sea 0.
+- Crear el cliente OAuth de Google y activarlo en Supabase, con la Site URL y las redirect URLs de arriba.
+- Sacar el read token de TMDB y la service role de Supabase.
+- `npx wrangler deploy` con `CLOUDFLARE_API_TOKEN`, y después los tres `wrangler secret put`.
+- Elegir un `INGEST_TOKEN` y lanzar el `curl` de ingest (ajusta `mark_as_suggestion_for`).

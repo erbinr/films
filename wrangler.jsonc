@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "films",
+  "account_id": "908f89f96911353b8a509a6597ed2040",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  // workers.dev queda activo junto al dominio propio, para probar antes de que el certificado del hostname esté listo.
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  // URL pública del proyecto Supabase. Las claves van con `wrangler secret put`, no aquí:
+  // TMDB_READ_TOKEN, SUPABASE_SERVICE_ROLE_KEY, INGEST_TOKEN.
+  // Opcional, para IMDb y Rotten Tomatoes en Cinema: OMDB_API_KEY.
+  // No están en secrets.required a propósito: el primer `wrangler deploy` tiene que
+  // funcionar solo con CLOUDFLARE_API_TOKEN, antes de crear los secretos.
+  "vars": {
+    "SUPABASE_URL": "https://dfqftitrqwylvuidkefz.supabase.co",
+    "GOOGLE_CLIENT_ID": "865751711590-jkel1rcteaddsu5dcjm5ote3aoofmshv.apps.googleusercontent.com"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "routes": [
+    {
+      "pattern": "films.erbinr.com",
+      "custom_domain": true
+    }
+  ],
+  "triggers": {
+    // Lunes 06:00 UTC: fichas TMDB con más de 7 días.
+    // Cada 10 minutos: una tanda del cartel de Forum Madeira, o nada si está fresco.
+    "crons": ["0 6 * * 1", "*/10 * * * *"]
+  }
+}
