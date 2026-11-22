@@ -1,0 +1,5 @@
+TMDB_READ_TOKEN=
+SUPABASE_SERVICE_ROLE_KEY=
+INGEST_TOKEN=
+# Opcional. Sin esto el cine enseña la nota de TMDB, o IMDb/RT si la película ya está en el catálogo.
+OMDB_API_KEY=
