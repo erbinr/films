@@ -1,0 +1,99 @@
+export type AvailabilityType = 'subscription' | 'rent' | 'buy'
+export type WatchStatus = 'watched' | 'watchlist' | 'not_interested'
+export type Shelf = 'sala' | 'vistas' | 'ocultas'
+export type SortKey = 'imdb' | 'rt' | 'year' | 'title' | 'runtime'
+
+export type Movie = {
+  id: string
+  tmdb_id: number | null
+  imdb_id: string | null
+  title: string
+  original_title: string | null
+  original_language: string | null
+  title_es: string | null
+  title_pt: string | null
+  title_en: string | null
+  year: number | null
+  genres: string[]
+  runtime: number | null
+  overview: string | null
+  poster_url: string | null
+  backdrop_url: string | null
+  trailer_url: string | null
+  imdb_rating: number | null
+  rt_score: number | null
+  tmdb_vote_average: number | null
+  director: string | null
+}
+
+export type Availability = {
+  id: string
+  movie_id: string
+  provider: string
+  type: AvailabilityType
+  price_eur: number | null
+  url: string | null
+  country: string
+  checked_at: string
+}
+
+export type MovieDetails = Movie & { availability: Availability[] }
+
+export type Suggestion = {
+  date: string
+  movie_id: string
+  position: number
+  reason: string
+}
+
+export type UserStatus = {
+  id: string
+  user_id: string
+  movie_id: string
+  status: WatchStatus
+  rating: number | null
+  watched_at: string | null
+  created_at: string
+}
+
+export type FilmList = {
+  id: string
+  user_id: string
+  name: string
+  description: string | null
+  created_at: string
+}
+
+export type ListItem = {
+  id: string
+  list_id: string
+  movie_id: string
+  position: number
+  created_at: string
+}
+
+export type CatalogSnapshot = {
+  movies: MovieDetails[]
+  suggestions: Suggestion[]
+  statuses: UserStatus[]
+  lists: FilmList[]
+  items: ListItem[]
+}
+
+export type SessionUser = {
+  id: string
+  email: string
+  name: string
+  avatarUrl: string | null
+  demo: boolean
+}
+
+export type CatalogFilters = {
+  q: string
+  provider: string
+  genre: string
+  minImdb: number | null
+  minRt: number | null
+  type: '' | AvailabilityType
+  sort: SortKey
+}
