@@ -1,0 +1,349 @@
+import { demoCatalog } from '@/data/demo'
+import { asNumber } from '@/lib/format'
+import { supabase } from '@/lib/supabase'
+import type {
+  Availability,
+  AvailabilityType,
+  CatalogSnapshot,
+  FilmList,
+  ListItem,
+  Movie,
+  MovieDetails,
+  Suggestion,
+  UserStatus,
+  WatchStatus,
+} from '@/lib/types'
+
+export class DataError extends Error {
+  readonly detail?: string
+  constructor(message: string, detail?: string) {
+    super(message)
+    this.detail = detail
+  }
+}
+
+export type FilmsRepository = {
+  load(userId: string | null): Promise<CatalogSnapshot>
+  saveStatus(input: {
+    userId: string
+    movieId: string
+    status: WatchStatus
+    rating: number | null
+    watchedAt: string | null
+  }): Promise<UserStatus>
+  clearStatus(userId: string, movieId: string): Promise<void>
+  setRating(userId: string, movieId: string, rating: number | null): Promise<void>
+  createList(userId: string, name: string, description: string | null): Promise<FilmList>
+  updateList(userId: string, listId: string, name: string, description: string | null): Promise<void>
+  deleteList(userId: string, listId: string): Promise<void>
+  addItem(listId: string, movieId: string, position: number): Promise<ListItem>
+  removeItem(listId: string, movieId: string): Promise<void>
+}
+
+const DEMO_KEY = 'films.demo.v1'
+const DEMO_USER = '00000000-0000-4000-8000-00000000d3b0'
+
+type DemoState = {
+  statuses: UserStatus[]
+  lists: FilmList[]
+  items: ListItem[]
+}
+
+export const supabaseRepository: FilmsRepository = {
+  async load(userId) {
+    const [moviesResult, suggestionsResult] = await Promise.all([
+      supabase.from('films_movies').select('*, films_availability(*)').order('title'),
+      supabase.from('films_daily_suggestions').select('date, movie_id, position, reason'),
+    ])
+    const catalogError = moviesResult.error ?? suggestionsResult.error
+    if (catalogError) throw explain(catalogError)
+    const movies = ((moviesResult.data ?? []) as MovieRow[]).map(mapMovie)
+    const suggestions = (suggestionsResult.data ?? []) as Suggestion[]
+    if (!userId) {
+      return { movies, suggestions, statuses: [], lists: [], items: [] }
+    }
+    const [statusResult, listsResult] = await Promise.all([
+      supabase.from('films_user_status').select('*').eq('user_id', userId),
+      supabase.from('films_lists').select('*').eq('user_id', userId).order('created_at'),
+    ])
+    const failure = moviesResult.error ?? suggestionsResult.error ?? statusResult.error ?? listsResult.error
+    if (failure) throw explain(failure)
+    const lists = (listsResult.data ?? []).map(mapList)
+    let items: ListItem[] = []
+    if (lists.length > 0) {
+      const itemsResult = await supabase
+        .from('films_list_items')
+        .select('*')
+        .in(
+          'list_id',
+          lists.map((list) => list.id),
+        )
+      if (itemsResult.error) throw explain(itemsResult.error)
+      items = (itemsResult.data ?? []).map(mapItem)
+    }
+    return {
+      movies,
+      suggestions,
+      statuses: (statusResult.data ?? []).map(mapStatus),
+      lists,
+      items,
+    }
+  },
+  async saveStatus(input) {
+    const { data, error } = await supabase
+      .from('films_user_status')
+      .upsert(
+        {
+          user_id: input.userId,
+          movie_id: input.movieId,
+          status: input.status,
+          rating: input.rating,
+          watched_at: input.watchedAt,
+        },
+        { onConflict: 'user_id,movie_id' },
+      )
+      .select('*')
+      .single()
+    if (error) throw explain(error)
+    return mapStatus(data)
+  },
+  async clearStatus(userId, movieId) {
+    const { error } = await supabase.from('films_user_status').delete().eq('user_id', userId).eq('movie_id', movieId)
+    if (error) throw explain(error)
+  },
+  async setRating(userId, movieId, rating) {
+    const { error } = await supabase
+      .from('films_user_status')
+      .update({ rating })
+      .eq('user_id', userId)
+      .eq('movie_id', movieId)
+    if (error) throw explain(error)
+  },
+  async createList(userId, name, description) {
+    const { data, error } = await supabase
+      .from('films_lists')
+      .insert({ user_id: userId, name, description })
+      .select('*')
+      .single()
+    if (error) throw explain(error)
+    return mapList(data)
+  },
+  async updateList(userId, listId, name, description) {
+    const { error } = await supabase
+      .from('films_lists')
+      .update({ name, description })
+      .eq('id', listId)
+      .eq('user_id', userId)
+    if (error) throw explain(error)
+  },
+  async deleteList(userId, listId) {
+    const { error } = await supabase.from('films_lists').delete().eq('id', listId).eq('user_id', userId)
+    if (error) throw explain(error)
+  },
+  async addItem(listId, movieId, position) {
+    const { data, error } = await supabase
+      .from('films_list_items')
+      .insert({ list_id: listId, movie_id: movieId, position })
+      .select('*')
+      .single()
+    if (error) throw explain(error)
+    return mapItem(data)
+  },
+  async removeItem(listId, movieId) {
+    const { error } = await supabase.from('films_list_items').delete().eq('list_id', listId).eq('movie_id', movieId)
+    if (error) throw explain(error)
+  },
+}
+
+export const demoRepository: FilmsRepository = {
+  async load() {
+    const catalog = demoCatalog()
+    const state = readDemo()
+    return { ...catalog, ...state }
+  },
+  async saveStatus(input) {
+    const state = readDemo()
+    const now = new Date().toISOString()
+    const current = state.statuses.find((row) => row.movie_id === input.movieId)
+    const next: UserStatus = {
+      id: current?.id ?? crypto.randomUUID(),
+      user_id: DEMO_USER,
+      movie_id: input.movieId,
+      status: input.status,
+      rating: input.rating,
+      watched_at: input.watchedAt,
+      created_at: current?.created_at ?? now,
+    }
+    state.statuses = [...state.statuses.filter((row) => row.movie_id !== input.movieId), next]
+    writeDemo(state)
+    return next
+  },
+  async clearStatus(_userId, movieId) {
+    const state = readDemo()
+    state.statuses = state.statuses.filter((row) => row.movie_id !== movieId)
+    writeDemo(state)
+  },
+  async setRating(_userId, movieId, rating) {
+    const state = readDemo()
+    state.statuses = state.statuses.map((row) => (row.movie_id === movieId ? { ...row, rating } : row))
+    writeDemo(state)
+  },
+  async createList(_userId, name, description) {
+    const state = readDemo()
+    const list: FilmList = {
+      id: crypto.randomUUID(),
+      user_id: DEMO_USER,
+      name,
+      description,
+      created_at: new Date().toISOString(),
+    }
+    state.lists = [...state.lists, list]
+    writeDemo(state)
+    return list
+  },
+  async updateList(_userId, listId, name, description) {
+    const state = readDemo()
+    state.lists = state.lists.map((list) => (list.id === listId ? { ...list, name, description } : list))
+    writeDemo(state)
+  },
+  async deleteList(_userId, listId) {
+    const state = readDemo()
+    state.lists = state.lists.filter((list) => list.id !== listId)
+    state.items = state.items.filter((item) => item.list_id !== listId)
+    writeDemo(state)
+  },
+  async addItem(listId, movieId, position) {
+    const state = readDemo()
+    const item: ListItem = {
+      id: crypto.randomUUID(),
+      list_id: listId,
+      movie_id: movieId,
+      position,
+      created_at: new Date().toISOString(),
+    }
+    state.items = [...state.items, item]
+    writeDemo(state)
+    return item
+  },
+  async removeItem(listId, movieId) {
+    const state = readDemo()
+    state.items = state.items.filter((item) => !(item.list_id === listId && item.movie_id === movieId))
+    writeDemo(state)
+  },
+}
+
+function explain(error: { message: string; code?: string }): DataError {
+  const missing =
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    /films_|schema cache|does not exist/i.test(error.message)
+  if (missing) {
+    return new DataError(
+      'El catálogo todavía no está en la base de datos. Aplica supabase/migrations/0001_films.sql y luego la ingestión.',
+      error.message,
+    )
+  }
+  return new DataError('No se ha podido completar. Prueba de nuevo en un momento.', error.message)
+}
+
+type MovieRow = Movie & { films_availability?: AvailabilityRow[] }
+type AvailabilityRow = Omit<Availability, 'type' | 'price_eur'> & { type: string; price_eur: unknown }
+
+function mapMovie(row: MovieRow): MovieDetails {
+  const availability = (row.films_availability ?? []).map((item) => ({
+    ...item,
+    type: item.type as AvailabilityType,
+    price_eur: asNumber(item.price_eur),
+  }))
+  const { films_availability: _ignored, ...movie } = row
+  return {
+    ...movie,
+    imdb_rating: asNumber(movie.imdb_rating),
+    tmdb_vote_average: asNumber(movie.tmdb_vote_average),
+    rt_score: movie.rt_score == null ? null : Number(movie.rt_score),
+    genres: movie.genres ?? [],
+    availability,
+  }
+}
+
+function mapStatus(row: UserStatus): UserStatus {
+  return row
+}
+
+function mapList(row: FilmList): FilmList {
+  return row
+}
+
+function mapItem(row: ListItem): ListItem {
+  return row
+}
+
+function readDemo(): DemoState {
+  const raw = localStorage.getItem(DEMO_KEY)
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as DemoState
+      if (Array.isArray(parsed.statuses) && Array.isArray(parsed.lists) && Array.isArray(parsed.items)) return parsed
+    } catch {
+      // vuelve al ejemplo inicial
+    }
+  }
+  const initial = initialDemo()
+  writeDemo(initial)
+  return initial
+}
+
+function writeDemo(state: DemoState) {
+  localStorage.setItem(DEMO_KEY, JSON.stringify(state))
+}
+
+function initialDemo(): DemoState {
+  const now = '2026-03-02T21:00:00Z'
+  return {
+    statuses: [
+      {
+        id: 'c3000000-0000-4000-8000-000000000001',
+        user_id: DEMO_USER,
+        movie_id: 'a1000000-0000-4000-8000-000000000002',
+        status: 'watched',
+        rating: 8,
+        watched_at: now,
+        created_at: now,
+      },
+      {
+        id: 'c3000000-0000-4000-8000-000000000002',
+        user_id: DEMO_USER,
+        movie_id: 'a1000000-0000-4000-8000-000000000004',
+        status: 'watchlist',
+        rating: null,
+        watched_at: null,
+        created_at: now,
+      },
+    ],
+    lists: [
+      {
+        id: 'b2000000-0000-4000-8000-000000000001',
+        user_id: DEMO_USER,
+        name: 'Domingo en el sofá',
+        description: 'Para decidir poco y ver algo bueno.',
+        created_at: now,
+      },
+    ],
+    items: [
+      {
+        id: 'd4000000-0000-4000-8000-000000000001',
+        list_id: 'b2000000-0000-4000-8000-000000000001',
+        movie_id: 'a1000000-0000-4000-8000-000000000003',
+        position: 1,
+        created_at: now,
+      },
+      {
+        id: 'd4000000-0000-4000-8000-000000000002',
+        list_id: 'b2000000-0000-4000-8000-000000000001',
+        movie_id: 'a1000000-0000-4000-8000-000000000005',
+        position: 2,
+        created_at: now,
+      },
+    ],
+  }
+}
