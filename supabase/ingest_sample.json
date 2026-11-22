@@ -1,0 +1,59 @@
+{
+  "mark_as_suggestion_for": "2026-11-14",
+  "movies": [
+    {
+      "title": "Project Hail Mary",
+      "year": 2026,
+      "tmdb_id": 687163,
+      "imdb_id": "tt12042730",
+      "imdb_rating": 8.2,
+      "rt_score": 95,
+      "reason": "Un profesor, una nave y un problema que no cabe en la pizarra."
+    },
+    {
+      "title": "Dune: Part Two",
+      "year": 2024,
+      "tmdb_id": 693134,
+      "imdb_id": "tt15239678",
+      "imdb_rating": 8.4,
+      "rt_score": 92,
+      "reason": "La segunda parte de Dune, para verla con calma y en pantalla grande."
+    },
+    {
+      "title": "I Swear",
+      "year": 2025,
+      "tmdb_id": 1317149,
+      "imdb_id": "tt31514146",
+      "imdb_rating": 8.3,
+      "rt_score": 96,
+      "reason": "La historia real de John Davidson. Corta, y con una crítica altísima."
+    },
+    {
+      "title": "F1",
+      "year": 2025,
+      "tmdb_id": 911430,
+      "imdb_id": "tt16311594",
+      "imdb_rating": 7.6,
+      "rt_score": 82,
+      "reason": "Kosinski, Brad Pitt y un equipo de Fórmula 1 al borde del colapso."
+    },
+    {
+      "title": "Wake Up Dead Man: A Knives Out Mystery",
+      "year": 2025,
+      "tmdb_id": 812583,
+      "imdb_id": "tt14364480",
+      "imdb_rating": 7.3,
+      "rt_score": 92,
+      "reason": "Benoit Blanc vuelve: un asesinato que no encaja en la parroquia."
+    },
+    {
+      "title": "One Battle After Another",
+      "year": 2025,
+      "tmdb_id": 1054867,
+      "imdb_id": "tt30144839",
+      "imdb_rating": 7.6,
+      "rt_score": 94,
+      "reason": "Paul Thomas Anderson: un padre, una hija y un pasado que regresa."
+    }
+  ]
+}
