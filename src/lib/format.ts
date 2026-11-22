@@ -1,0 +1,56 @@
+export function todayInLisbon(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Lisbon',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+export function formatLongDate(isoDate: string): string {
+  const date = new Date(`${isoDate}T12:00:00Z`)
+  return new Intl.DateTimeFormat('es-ES', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'Europe/Lisbon',
+  }).format(date)
+}
+
+export function formatScore(value: number): string {
+  return new Intl.NumberFormat('es-ES', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(value)
+}
+
+export function formatEuro(value: number): string {
+  return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(value)
+}
+
+export function formatRuntime(minutes: number | null): string | null {
+  if (minutes == null) return null
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours <= 0) return `${rest} min`
+  if (rest === 0) return `${hours} h`
+  return `${hours} h ${rest} min`
+}
+
+export function visibleRatings(movie: {
+  imdb_rating: number | null
+  rt_score: number | null
+  tmdb_vote_average: number | null
+}): { imdb: number | null; rt: number | null; tmdb: number | null } {
+  const tmdb = Number.isFinite(movie.tmdb_vote_average) && (movie.tmdb_vote_average ?? 0) > 0 ? movie.tmdb_vote_average : null
+  const fallback = movie.imdb_rating == null && movie.rt_score == null ? tmdb : null
+  return { imdb: movie.imdb_rating, rt: movie.rt_score, tmdb: fallback }
+}
+
+export function asNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
