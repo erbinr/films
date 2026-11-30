@@ -8,32 +8,37 @@ import { Poster } from '@/components/poster'
 import { Ratings } from '@/components/ratings'
 import { TrailerDialog } from '@/components/trailer-dialog'
 import { PageState } from '@/pages/home'
-import { linkLabel, youtubeId } from '@/lib/catalog'
+import { usePrefs } from '@/prefs/prefs-context'
+import { youtubeId } from '@/lib/catalog'
+import { nativeWatchUrl } from '@/lib/deep-links'
 import { formatEuro, formatRuntime } from '@/lib/format'
+import { mixtapeFor } from '@/lib/mixtape'
 import { TYPE_LABEL, providerLabel } from '@/lib/providers'
+import { MovieCard } from '@/components/movie-card'
 
 export function MoviePage() {
   const { id } = useParams()
   const catalog = useCatalog()
+  const { country, countryName, providerNames } = usePrefs()
   const [open, setOpen] = useState(false)
   if (catalog.loading && catalog.movies.length === 0) return <PageState title="Buscando la ficha…" />
   const movie = catalog.movies.find((item) => item.id === id)
   if (!movie) return <PageState title="Esa película no está en la sala." />
   const status = catalog.statusFor(movie.id)
   const video = youtubeId(movie.trailer_url)
-  const local = movie.availability.filter((row) => row.country === 'PT')
-  const offers = local.length > 0 ? local : movie.availability
+  const offers = catalog.offersFor(movie)
+  const mixtape = mixtapeFor(movie, catalog.browseMovies, country)
 
   return (
     <div>
       <section className="relative h-[42vh] min-h-64 md:h-[52vh]">
-        <Poster src={movie.backdrop_url ?? movie.poster_url} title={primaryTitle(movie)} />
+        <Poster src={movie.backdrop_url ?? movie.poster_url} title={primaryTitle(movie)} size="hero" eager />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0c0b0a] via-[#0c0b0a]/40 to-transparent" />
       </section>
       <div className="relative z-10 -mt-28 grid w-full gap-6 px-3 md:-mt-36 md:grid-cols-[220px_1fr] md:px-10">
         <div className="hidden w-full overflow-hidden rounded-xl shadow-2xl md:block">
           <div className="aspect-[2/3]">
-            <Poster src={movie.poster_url} title={primaryTitle(movie)} />
+            <Poster src={movie.poster_url} title={primaryTitle(movie)} size="hero" />
           </div>
         </div>
         <div className="max-w-3xl">
@@ -63,24 +68,22 @@ export function MoviePage() {
           <section className="mt-8">
             <h2 className="font-serif text-2xl">Dónde verla</h2>
             {offers.length === 0 ? (
-              <p className="mt-3 text-muted-foreground">Todavía no hay oferta en Portugal. El Worker la rellena desde TMDB.</p>
+              <p className="mt-3 text-muted-foreground">Todavía no hay oferta en {countryName}. El Worker la rellena desde TMDB.</p>
             ) : (
               <ul className="mt-3 divide-y divide-border rounded-xl border border-border">
                 {offers.map((offer) => (
                   <li key={offer.id} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div>
-                      <p className="font-medium">{providerLabel(offer.provider)}</p>
+                      <p className="font-medium">{providerLabel(offer.provider, providerNames[offer.provider])}</p>
                       <p className="text-sm text-muted-foreground">
                         {TYPE_LABEL[offer.type] ?? offer.type}
                         {offer.price_eur != null ? ` · ${formatEuro(offer.price_eur)}` : ''}
-                        {offer.country !== 'PT' ? ` · ${offer.country}` : ' · Portugal'}
+                        {` · ${countryName}`}
                       </p>
                     </div>
-                    {offer.url && (
-                      <a href={offer.url} target="_blank" rel="noreferrer noopener" className="text-sm text-[var(--gold)]">
-                        {linkLabel(offer.url)}
-                      </a>
-                    )}
+                    <a href={nativeWatchUrl(offer, primaryTitle(movie))} target="_blank" rel="noreferrer noopener" className="text-sm text-[var(--gold)]">
+                      Ver
+                    </a>
                   </li>
                 ))}
               </ul>
@@ -102,6 +105,16 @@ export function MoviePage() {
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                 />
+              </div>
+            </section>
+          )}
+          {mixtape.length > 0 && (
+            <section className="mt-10">
+              <h2 className="font-serif text-2xl">Si te gustó, prueba estas</h2>
+              <div className="mt-4 grid grid-cols-1 gap-8 sm:grid-cols-3">
+                {mixtape.map((item) => (
+                  <MovieCard key={item.id} movie={item} />
+                ))}
               </div>
             </section>
           )}
