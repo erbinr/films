@@ -1,7 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
+import { usePrefs } from '@/prefs/prefs-context'
 import { MovieCard } from '@/components/movie-card'
+import { ExternalSearch } from '@/components/external-search'
 import { SorteoDialog } from '@/components/sorteo-dialog'
 import { PageState } from '@/pages/home'
 import { filterMovies, isSortKey, moviesOnShelf } from '@/lib/catalog'
@@ -21,19 +24,23 @@ const sorts: { id: SortKey; label: string }[] = [
 
 export function CatalogPage() {
   const catalog = useCatalog()
+  const { user } = useAuth()
+  const { country, countryName, providerNames, regionStatus } = usePrefs()
   const [params, setParams] = useSearchParams()
   const [sorteoOpen, setSorteoOpen] = useState(false)
+  const [outsideOpen, setOutsideOpen] = useState(false)
   const filters = readFilters(params)
+  const shelf = readShelf(params.get('coleccion'))
+  const pool = shelfSource(catalog, shelf)
   const genres = useMemo(
-    () => [...new Set(catalog.movies.flatMap((movie) => movie.genres))].sort((a, b) => a.localeCompare(b, 'es')),
-    [catalog.movies],
+    () => [...new Set(pool.flatMap((movie) => movie.genres))].sort((a, b) => a.localeCompare(b, 'es')),
+    [pool],
   )
   const providers = useMemo(
-    () => [...new Set(catalog.movies.flatMap((movie) => movie.availability.map((row) => row.provider)))],
-    [catalog.movies],
+    () => [...new Set(pool.flatMap((movie) => catalog.offersFor(movie).map((row) => row.provider)))],
+    [catalog, pool],
   )
-  const shelf = readShelf(params.get('coleccion'))
-  const shelved = moviesOnShelf(catalog.movies, catalog.statuses, shelf)
+  const shelved = moviesOnShelf(pool, catalog.statuses, shelf)
   const visible = filterMovies(shelved, filters)
 
   function update(patch: Record<string, string>) {
@@ -57,7 +64,7 @@ export function CatalogPage() {
         <div>
           <h1 className="font-serif text-4xl">Catálogo</h1>
           <p className="mt-2 text-muted-foreground">
-            {shelf === 'sala' ? `${visible.length} en la sala` : `${visible.length} en esta vista`}
+            {shelf === 'sala' ? `${visible.length} en ${countryName}` : `${visible.length} en esta vista`}
           </p>
         </div>
         <button
@@ -118,7 +125,7 @@ export function CatalogPage() {
             <option value="">Todas</option>
             {providers.map((provider) => (
               <option key={provider} value={provider}>
-                {providerLabel(provider)}
+                {providerLabel(provider, providerNames[provider])}
               </option>
             ))}
           </FilterSelect>
@@ -157,8 +164,20 @@ export function CatalogPage() {
           </FilterSelect>
         </div>
       </div>
+      {regionStatus?.status === 'pending' && country !== 'PT' && (
+        <p className="mt-6 text-sm text-muted-foreground">
+          Estamos cargando la disponibilidad en {countryName}. Algunas fichas pueden faltar todavía.
+        </p>
+      )}
       {visible.length === 0 ? (
-        <p className="mt-10 text-muted-foreground">Ninguna película pasa ese filtro.</p>
+        <div className="mt-10 space-y-4">
+          <p className="text-muted-foreground">Ninguna película pasa ese filtro en {countryName}.</p>
+          {filters.q.trim() && user && !user.demo && (
+            <button type="button" className="text-[var(--gold)]" onClick={() => setOutsideOpen(true)}>
+              Buscar «{filters.q.trim()}» fuera del catálogo
+            </button>
+          )}
+        </div>
       ) : (
         <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {visible.map((movie) => (
@@ -166,7 +185,26 @@ export function CatalogPage() {
           ))}
         </div>
       )}
-      <SorteoDialog open={sorteoOpen} onOpenChange={setSorteoOpen} movies={catalog.movies} statuses={catalog.statuses} />
+      {filters.q.trim() && visible.length > 0 && user && !user.demo && (
+        <p className="mt-8">
+          <button type="button" className="text-sm text-[var(--gold)]" onClick={() => setOutsideOpen(true)}>
+            Buscar fuera del catálogo
+          </button>
+        </p>
+      )}
+      <SorteoDialog
+        open={sorteoOpen}
+        onOpenChange={setSorteoOpen}
+        movies={catalog.browseMovies}
+        statuses={catalog.statuses}
+        partnerStatuses={catalog.partnerStatuses}
+      />
+      <ExternalSearch
+        open={outsideOpen}
+        onOpenChange={setOutsideOpen}
+        query={filters.q}
+        onAdded={() => void catalog.refresh()}
+      />
     </div>
   )
 }
@@ -237,4 +275,10 @@ function numberParam(value: string | null): number | null {
   if (!value) return null
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : null
+}
+
+
+function shelfSource(catalog: ReturnType<typeof useCatalog>, shelf: Shelf) {
+  if (shelf === 'vistas') return catalog.movies
+  return catalog.browseMovies
 }

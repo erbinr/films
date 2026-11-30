@@ -7,6 +7,7 @@ import { TrailerDialog } from '@/components/trailer-dialog'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/pages/home'
 import { countryLabel } from '@/lib/country'
+import { usePrefs } from '@/prefs/prefs-context'
 import { lisbonToday, pickShowDays, sessionDayLabel } from '@/lib/dates'
 import { formatScore, visibleRatings } from '@/lib/format'
 import type { Movie } from '@/lib/types'
@@ -58,6 +59,7 @@ type Programme = {
 }
 
 export function CinemaPage() {
+  const { country, countryName } = usePrefs()
   const [programme, setProgramme] = useState<Programme | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -87,7 +89,7 @@ export function CinemaPage() {
     }
   }, [])
 
-  if (loading) return <PageState title="Mirando el cartel de Forum Madeira…" />
+  if (loading) return <CinemaSkeleton />
   if (error) return <PageState title={error} />
   if (!programme) {
     return <PageState title="Hoy no hay sesiones en el cartel." />
@@ -105,6 +107,11 @@ export function CinemaPage() {
     <div className="w-full px-3 py-4 md:px-10 md:py-6">
       <p className="text-xs tracking-[0.2em] text-[var(--accent)] uppercase">Funchal</p>
       <h1 className="mt-2 font-serif text-4xl">Cinema</h1>
+      {country !== 'PT' && (
+        <p className="mt-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+          El cartel de Cinemas NOS Forum Madeira es solo de Portugal. Tu país ahora es {countryName}.
+        </p>
+      )}
       <p className="mt-2 max-w-xl text-muted-foreground">
         {programme.theater.name}. Sesiones de hoy y los próximos días.
         {programme.pending ? ` El cartel se está completando (${programme.pending} pendientes).` : ''}
@@ -278,4 +285,20 @@ function groupSessions(sessions: Session[]): Array<[string, Session[]]> {
     groups.set(session.date, list)
   }
   return [...groups.entries()]
+}
+
+
+function CinemaSkeleton() {
+  return (
+    <div className="w-full px-3 py-4 md:px-10 md:py-6" aria-busy="true" aria-live="polite">
+      <p className="text-xs tracking-[0.2em] text-[var(--accent)] uppercase">Funchal</p>
+      <h1 className="mt-2 font-serif text-4xl">Cinema</h1>
+      <p className="mt-2 text-muted-foreground">Mirando el cartel de Forum Madeira…</p>
+      <ul className="mt-5 flex w-full flex-col gap-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <li key={index} className="h-40 animate-pulse rounded-xl bg-card" />
+        ))}
+      </ul>
+    </div>
+  )
 }

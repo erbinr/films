@@ -40,7 +40,7 @@ export function MovieCard({ movie, reason }: { movie: MovieDetails; reason?: str
             Tu nota <span className="font-serif text-lg text-[var(--accent)]">{status.rating}</span>/10
           </p>
         )}
-        <ProviderBadges availability={movie.availability} />
+        <ProviderBadges availability={movie.availability} movie={movie} />
         <MovieActions movieId={movie.id} compact />
       </div>
     </article>

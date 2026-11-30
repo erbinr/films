@@ -8,6 +8,7 @@ import { ProviderBadges } from '@/components/provider-badge'
 import { Ratings } from '@/components/ratings'
 import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { TrailerButton, TrailerDialog } from '@/components/trailer-dialog'
+import { CinemaReminder } from '@/components/cinema-reminder'
 import { formatLongDate } from '@/lib/format'
 
 export function HomePage() {
@@ -27,10 +28,11 @@ export function HomePage() {
 
   return (
     <div>
+      <CinemaReminder />
       {movie && lead ? (
         <section className="relative min-h-[78dvh]">
           <div className="absolute inset-0">
-            <Poster src={movie.backdrop_url ?? movie.poster_url} title="" className="object-cover" />
+            <Poster src={movie.backdrop_url ?? movie.poster_url} title="" className="object-cover" size="hero" eager />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0c0b0a] via-[#0c0b0a]/75 to-[#0c0b0a]/20" />
           </div>
           <div className="relative flex min-h-[78dvh] flex-col justify-end px-3 pt-16 pb-8 md:px-10 md:pb-12">
@@ -45,7 +47,7 @@ export function HomePage() {
               <Ratings movie={movie} />
             </div>
             <div className="mt-4">
-              <ProviderBadges availability={movie.availability} />
+              <ProviderBadges availability={movie.availability} movie={movie} />
             </div>
             <div className="mt-5 flex flex-wrap gap-2">
               <MovieActions movieId={movie.id} />
