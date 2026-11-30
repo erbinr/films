@@ -161,3 +161,13 @@
     overscroll-behavior: none;
   }
 }
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  html {
+    font-size: 17px;
+  }
+}
