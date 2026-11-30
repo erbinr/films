@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isHorrorMovie, pickSorteo, shuffle, sorteoPool, type SorteoAnswers } from '@/lib/sorteo'
+import { isHorrorMovie, mergeHouseholdStatuses, pickSorteo, shuffle, sorteoPool, type SorteoAnswers } from '@/lib/sorteo'
 import type { Availability, MovieDetails, UserStatus } from '@/lib/types'
 
 const movie = (patch: Partial<MovieDetails> & { id: string }): MovieDetails => ({
@@ -44,6 +44,7 @@ const answers = (patch: Partial<SorteoAnswers> = {}): SorteoAnswers => ({
   duration: 'any',
   where: 'any',
   excludeWatched: true,
+  forTwo: false,
   ...patch,
 })
 
@@ -131,5 +132,17 @@ describe('pickSorteo', () => {
 describe('shuffle', () => {
   it('no pierde elementos', () => {
     expect(shuffle(['a', 'b', 'c'], () => 0).sort()).toEqual(['a', 'b', 'c'])
+  })
+})
+
+
+describe('mergeHouseholdStatuses', () => {
+  it('si uno la ocultó o la vio, cuenta para los dos', () => {
+    const merged = mergeHouseholdStatuses(
+      [{ id: '1', user_id: 'a', movie_id: 'm', status: 'watchlist', rating: null, watched_at: null, created_at: '' }],
+      [{ id: '2', user_id: 'b', movie_id: 'm', status: 'watched', rating: 8, watched_at: null, created_at: '' }],
+    )
+    expect(merged).toHaveLength(1)
+    expect(merged[0]?.status).toBe('watched')
   })
 })

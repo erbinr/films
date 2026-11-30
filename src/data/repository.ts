@@ -33,6 +33,7 @@ export type FilmsRepository = {
   }): Promise<UserStatus>
   clearStatus(userId: string, movieId: string): Promise<void>
   setRating(userId: string, movieId: string, rating: number | null): Promise<void>
+  setWatchedAt(userId: string, movieId: string, watchedAt: string): Promise<void>
   createList(userId: string, name: string, description: string | null): Promise<FilmList>
   updateList(userId: string, listId: string, name: string, description: string | null): Promise<void>
   deleteList(userId: string, listId: string): Promise<void>
@@ -60,10 +61,10 @@ export const supabaseRepository: FilmsRepository = {
     const movies = ((moviesResult.data ?? []) as MovieRow[]).map(mapMovie)
     const suggestions = (suggestionsResult.data ?? []) as Suggestion[]
     if (!userId) {
-      return { movies, suggestions, statuses: [], lists: [], items: [] }
+      return { movies, suggestions, statuses: [], partnerStatuses: [], lists: [], items: [] }
     }
     const [statusResult, listsResult] = await Promise.all([
-      supabase.from('films_user_status').select('*').eq('user_id', userId),
+      supabase.from('films_user_status').select('*'),
       supabase.from('films_lists').select('*').eq('user_id', userId).order('created_at'),
     ])
     const failure = moviesResult.error ?? suggestionsResult.error ?? statusResult.error ?? listsResult.error
@@ -81,10 +82,12 @@ export const supabaseRepository: FilmsRepository = {
       if (itemsResult.error) throw explain(itemsResult.error)
       items = (itemsResult.data ?? []).map(mapItem)
     }
+    const allStatuses = (statusResult.data ?? []).map(mapStatus)
     return {
       movies,
       suggestions,
-      statuses: (statusResult.data ?? []).map(mapStatus),
+      statuses: allStatuses.filter((row) => row.user_id === userId),
+      partnerStatuses: allStatuses.filter((row) => row.user_id !== userId),
       lists,
       items,
     }
@@ -115,6 +118,14 @@ export const supabaseRepository: FilmsRepository = {
     const { error } = await supabase
       .from('films_user_status')
       .update({ rating })
+      .eq('user_id', userId)
+      .eq('movie_id', movieId)
+    if (error) throw explain(error)
+  },
+  async setWatchedAt(userId, movieId, watchedAt) {
+    const { error } = await supabase
+      .from('films_user_status')
+      .update({ watched_at: watchedAt })
       .eq('user_id', userId)
       .eq('movie_id', movieId)
     if (error) throw explain(error)
@@ -159,7 +170,7 @@ export const demoRepository: FilmsRepository = {
   async load() {
     const catalog = demoCatalog()
     const state = readDemo()
-    return { ...catalog, ...state }
+    return { ...catalog, partnerStatuses: [], ...state }
   },
   async saveStatus(input) {
     const state = readDemo()
@@ -186,6 +197,11 @@ export const demoRepository: FilmsRepository = {
   async setRating(_userId, movieId, rating) {
     const state = readDemo()
     state.statuses = state.statuses.map((row) => (row.movie_id === movieId ? { ...row, rating } : row))
+    writeDemo(state)
+  },
+  async setWatchedAt(_userId, movieId, watchedAt) {
+    const state = readDemo()
+    state.statuses = state.statuses.map((row) => (row.movie_id === movieId ? { ...row, watched_at: watchedAt } : row))
     writeDemo(state)
   },
   async createList(_userId, name, description) {

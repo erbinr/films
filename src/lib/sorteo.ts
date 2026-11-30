@@ -11,6 +11,7 @@ export type SorteoAnswers = {
   duration: SorteoDuration
   where: SorteoWhere
   excludeWatched: boolean
+  forTwo: boolean
 }
 
 export type SorteoRelaxation = 'duration' | 'mood' | 'where' | 'watched'
@@ -42,6 +43,7 @@ export const defaultSorteoAnswers: SorteoAnswers = {
   duration: 'any',
   where: 'any',
   excludeWatched: true,
+  forTwo: false,
 }
 
 export function foldGenre(value: string): string {
@@ -141,4 +143,19 @@ export function pickSorteo(
     notes.push(`Solo he encontrado ${picks.length} ${picks.length === 1 ? 'película' : 'películas'} con estos criterios.`)
   }
   return { picks, relaxed, notes }
+}
+
+
+export function mergeHouseholdStatuses(mine: UserStatus[], partner: UserStatus[]): UserStatus[] {
+  const byMovie = new Map<string, UserStatus>()
+  for (const row of [...mine, ...partner]) {
+    const current = byMovie.get(row.movie_id)
+    if (!current) {
+      byMovie.set(row.movie_id, row)
+      continue
+    }
+    const rank = { not_interested: 3, watched: 2, watchlist: 1 }
+    if ((rank[row.status] ?? 0) > (rank[current.status] ?? 0)) byMovie.set(row.movie_id, row)
+  }
+  return [...byMovie.values()]
 }
