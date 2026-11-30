@@ -1,7 +1,9 @@
 import { BookmarkIcon, CheckIcon, ClapperboardIcon, ListIcon, SparklesIcon, TicketIcon } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
+import { usePrefs } from '@/prefs/prefs-context'
 import { AccountChip } from '@/components/account-chip'
+import { AvailabilityAlerts } from '@/components/availability-alerts'
 import { Logo } from '@/components/logo'
 import { TmdbNotice } from '@/components/tmdb-notice'
 import { scrollViewToTop } from '@/lib/scroll'
@@ -18,20 +20,28 @@ const links = [
 
 export function Shell() {
   const { user } = useAuth()
+  const { country, regionStatus } = usePrefs()
   const location = useLocation()
   const loginHref = `/login?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`
+  const nav = country === 'PT' ? links : links.filter((link) => link.to !== '/cinema')
 
   return (
     <div className="min-h-dvh">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border/80 bg-[#100e0c]/90 px-4 py-6 backdrop-blur md:flex">
         <Wordmark />
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label="Secciones">
-          {links.map((link) => (
+          {nav.map((link) => (
             <NavItem key={link.to} {...link} />
           ))}
         </nav>
         <div className="space-y-3 border-t border-border/80 pt-4">
           {user?.demo && <p className="text-xs text-[var(--accent)]">Catálogo de ejemplo, solo en este navegador.</p>}
+          <AvailabilityAlerts />
+          {regionStatus?.status === 'pending' && (
+            <p className="text-xs text-muted-foreground">
+              Preparando disponibilidad ({regionStatus.movies_done}/{regionStatus.movies_total}).
+            </p>
+          )}
           {user ? (
             <AccountChip user={user} />
           ) : (
@@ -44,20 +54,23 @@ export function Shell() {
       <div className="w-full md:pl-60">
         <header className="sticky top-0 z-20 flex w-full items-center justify-between border-b border-border/60 bg-[#0c0b0a]/85 px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur md:hidden">
           <Wordmark compact />
-          {user ? (
-            <AccountChip user={user} />
-          ) : (
-            <Link to={loginHref} className="text-sm text-[var(--accent)]">
-              Iniciar sesión
-            </Link>
-          )}
+          <div className="flex items-center gap-2">
+            <AvailabilityAlerts />
+            {user ? (
+              <AccountChip user={user} />
+            ) : (
+              <Link to={loginHref} className="text-sm text-[var(--accent)]">
+                Iniciar sesión
+              </Link>
+            )}
+          </div>
         </header>
         <Outlet />
         <TmdbNotice />
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-[#100e0c]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Secciones">
-        <ul className="grid grid-cols-6">
-          {links.map((link) => (
+        <ul className={`grid ${nav.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+          {nav.map((link) => (
             <li key={link.to}>
               <NavLink
                 to={link.to}
@@ -65,7 +78,7 @@ export function Shell() {
                 onClick={(event) => stayAndScroll(event, location.pathname, link.to)}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[10px] tracking-wide',
+                    'flex min-h-[4.25rem] flex-col items-center justify-center gap-1 px-1 text-xs tracking-wide',
                     isActive ? 'text-[var(--accent)]' : 'text-muted-foreground',
                   )
                 }

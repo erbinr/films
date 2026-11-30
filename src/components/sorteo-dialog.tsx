@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { primaryTitle } from '@/components/movie-titles'
 import {
   defaultSorteoAnswers,
+  mergeHouseholdStatuses,
   pickSorteo,
   type SorteoAnswers,
   type SorteoCount,
@@ -23,11 +24,13 @@ export function SorteoDialog({
   onOpenChange,
   movies,
   statuses,
+  partnerStatuses = [],
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   movies: MovieDetails[]
   statuses: UserStatus[]
+  partnerStatuses?: UserStatus[]
 }) {
   const [answers, setAnswers] = useState<SorteoAnswers>(defaultSorteoAnswers)
   const [view, setView] = useState<View>('form')
@@ -43,7 +46,8 @@ export function SorteoDialog({
   }
 
   function run(nextAnswers = answers) {
-    const drawn = pickSorteo(movies, statuses, nextAnswers)
+    const poolStatuses = nextAnswers.forTwo ? mergeHouseholdStatuses(statuses, partnerStatuses) : statuses
+    const drawn = pickSorteo(movies, poolStatuses, nextAnswers)
     setResult(drawn)
     setSpin((value) => value + 1)
     setView(drawn.picks.length === 0 ? 'result' : 'spin')
@@ -164,6 +168,14 @@ function SorteoForm({
         </Choice>
         <Choice pressed={!answers.excludeWatched} onClick={() => onChange({ ...answers, excludeWatched: false })}>
           No
+        </Choice>
+      </ChoiceRow>
+      <ChoiceRow label="¿Para los dos?" hint="Quita lo que cualquiera de los dos ya vio u ocultó (hace falta el hogar en Perfil).">
+        <Choice pressed={answers.forTwo} onClick={() => onChange({ ...answers, forTwo: true })}>
+          Sí
+        </Choice>
+        <Choice pressed={!answers.forTwo} onClick={() => onChange({ ...answers, forTwo: false })}>
+          Solo yo
         </Choice>
       </ChoiceRow>
       <Button type="submit" className="h-11">
