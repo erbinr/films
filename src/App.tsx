@@ -4,6 +4,7 @@ import { AccentProvider } from '@/accent/accent-context'
 import { AuthProvider, useAuth } from '@/auth/auth-context'
 import { CatalogProvider } from '@/catalog/catalog-context'
 import { AppUpdates } from '@/components/app-updates'
+import { ScrollManager } from '@/components/scroll-manager'
 import { Shell } from '@/components/shell'
 import { Toaster } from '@/components/ui/sonner'
 import { PrefsProvider } from '@/prefs/prefs-context'
@@ -26,6 +27,7 @@ export default function App() {
       <AccentProvider>
         <PrefsProvider>
           <BrowserRouter>
+            <ScrollManager />
             <DemoQuery />
             <ResumeNext />
             <Suspense fallback={<PageState title="Cargando…" />}>
