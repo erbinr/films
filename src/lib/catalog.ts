@@ -47,12 +47,37 @@ export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): M
   return matched.sort((a, b) => compareMovies(a, b, filters.sort))
 }
 
+const TITLE_LOCALES = ['es', 'pt'] as const
+
+export function compareTitles(a: MovieDetails, b: MovieDetails): number {
+  const byName = displayTitles(a).primary.localeCompare(displayTitles(b).primary, TITLE_LOCALES, { sensitivity: 'base' })
+  if (byName !== 0) return byName
+  return a.id.localeCompare(b.id)
+}
+
+function addedTime(movie: MovieDetails): number {
+  if (!movie.created_at) return 0
+  const time = Date.parse(movie.created_at)
+  return Number.isFinite(time) ? time : 0
+}
+
 function compareMovies(a: MovieDetails, b: MovieDetails, sort: CatalogFilters['sort']): number {
-  if (sort === 'title') return displayTitles(a).primary.localeCompare(displayTitles(b).primary, 'es')
+  if (sort === 'title') return compareTitles(a, b)
+  if (sort === 'added') {
+    const byDate = addedTime(b) - addedTime(a)
+    if (byDate !== 0) return byDate
+    return compareTitles(a, b)
+  }
   if (sort === 'year') return (b.year ?? -1) - (a.year ?? -1)
   if (sort === 'runtime') return (b.runtime ?? -1) - (a.runtime ?? -1)
   if (sort === 'rt') return (b.rt_score ?? -1) - (a.rt_score ?? -1)
   return (b.imdb_rating ?? -1) - (a.imdb_rating ?? -1)
+}
+
+export const SORT_KEYS: CatalogFilters['sort'][] = ['added', 'title', 'imdb', 'rt', 'year', 'runtime']
+
+export function isSortKey(value: string | null): value is CatalogFilters['sort'] {
+  return value != null && (SORT_KEYS as string[]).includes(value)
 }
 
 export function youtubeId(url: string | null): string | null {

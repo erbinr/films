@@ -1,7 +1,7 @@
 export type AvailabilityType = 'subscription' | 'rent' | 'buy'
 export type WatchStatus = 'watched' | 'watchlist' | 'not_interested'
 export type Shelf = 'sala' | 'vistas' | 'ocultas'
-export type SortKey = 'imdb' | 'rt' | 'year' | 'title' | 'runtime'
+export type SortKey = 'added' | 'title' | 'imdb' | 'rt' | 'year' | 'runtime'
 
 export type Movie = {
   id: string
@@ -24,6 +24,7 @@ export type Movie = {
   rt_score: number | null
   tmdb_vote_average: number | null
   director: string | null
+  created_at: string | null
 }
 
 export type Availability = {
