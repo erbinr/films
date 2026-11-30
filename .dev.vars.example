@@ -3,3 +3,8 @@ SUPABASE_SERVICE_ROLE_KEY=
 INGEST_TOKEN=
 # Opcional. Sin esto el cine enseña la nota de TMDB, o IMDb/RT si la película ya está en el catálogo.
 OMDB_API_KEY=
+
+# Web Push (público en vars; privado solo como secret)
+# VAPID_PUBLIC_KEY=
+# VAPID_PRIVATE_KEY=
+# VAPID_SUBJECT=https://films.erbinr.com
