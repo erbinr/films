@@ -24,6 +24,7 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   rt_score: patch.rt_score ?? null,
   tmdb_vote_average: patch.tmdb_vote_average ?? null,
   director: 'Denis Villeneuve',
+  created_at: patch.created_at ?? '2026-01-01T00:00:00Z',
   availability: patch.availability ?? [],
 })
 
@@ -100,6 +101,28 @@ describe('filterMovies', () => {
       sort: 'imdb',
     })
     expect(visible.map((item) => item.id)).toEqual(['a'])
+  })
+
+  it('ordena por fecha de alta, las más recientes primero', () => {
+    const dated = [
+      movie({ id: 'old', title: 'Vieja', created_at: '2026-01-01T10:00:00Z' }),
+      movie({ id: 'new', title: 'Nueva', created_at: '2026-11-20T10:00:00Z' }),
+      movie({ id: 'mid', title: 'Media', created_at: '2026-06-15T10:00:00Z' }),
+      movie({ id: 'none', title: 'Sin fecha', created_at: null }),
+    ]
+    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, type: '' as const }
+    expect(filterMovies(dated, { ...empty, sort: 'added' }).map((item) => item.id)).toEqual(['new', 'mid', 'old', 'none'])
+  })
+
+  it('ordena por título con collation de español y portugués', () => {
+    const named = [
+      movie({ id: 'z', title: 'Óscar', original_title: 'Óscar' }),
+      movie({ id: 'a', title: 'Água', original_title: 'Água' }),
+      movie({ id: 'n', title: 'Ñandú', original_title: 'Ñandú' }),
+      movie({ id: 'b', title: 'Bicho', original_title: 'Bicho' }),
+    ]
+    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, type: '' as const }
+    expect(filterMovies(named, { ...empty, sort: 'title' }).map((item) => item.id)).toEqual(['a', 'b', 'n', 'z'])
   })
 })
 

@@ -52,7 +52,7 @@ type DemoState = {
 export const supabaseRepository: FilmsRepository = {
   async load(userId) {
     const [moviesResult, suggestionsResult] = await Promise.all([
-      supabase.from('films_movies').select('*, films_availability(*)').order('title'),
+      supabase.from('films_movies').select('*, films_availability(*)').order('created_at', { ascending: false }),
       supabase.from('films_daily_suggestions').select('date, movie_id, position, reason'),
     ])
     const catalogError = moviesResult.error ?? suggestionsResult.error
@@ -262,6 +262,7 @@ function mapMovie(row: MovieRow): MovieDetails {
     tmdb_vote_average: asNumber(movie.tmdb_vote_average),
     rt_score: movie.rt_score == null ? null : Number(movie.rt_score),
     genres: movie.genres ?? [],
+    created_at: typeof movie.created_at === 'string' ? movie.created_at : null,
     availability,
   }
 }

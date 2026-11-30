@@ -1,23 +1,28 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useCatalog } from '@/catalog/catalog-context'
 import { MovieCard } from '@/components/movie-card'
+import { SorteoDialog } from '@/components/sorteo-dialog'
 import { PageState } from '@/pages/home'
-import { filterMovies, moviesOnShelf } from '@/lib/catalog'
+import { filterMovies, isSortKey, moviesOnShelf } from '@/lib/catalog'
 import { providerLabel } from '@/lib/providers'
 import type { CatalogFilters, Shelf, SortKey } from '@/lib/types'
 
+const SORT_STORAGE_KEY = 'films.catalog.orden'
+
 const sorts: { id: SortKey; label: string }[] = [
+  { id: 'added', label: 'Recientes' },
+  { id: 'title', label: 'A–Z' },
   { id: 'imdb', label: 'IMDb' },
   { id: 'rt', label: 'Rotten Tomatoes' },
   { id: 'year', label: 'Año' },
-  { id: 'title', label: 'Título' },
   { id: 'runtime', label: 'Duración' },
 ]
 
 export function CatalogPage() {
   const catalog = useCatalog()
   const [params, setParams] = useSearchParams()
+  const [sorteoOpen, setSorteoOpen] = useState(false)
   const filters = readFilters(params)
   const genres = useMemo(
     () => [...new Set(catalog.movies.flatMap((movie) => movie.genres))].sort((a, b) => a.localeCompare(b, 'es')),
@@ -37,6 +42,7 @@ export function CatalogPage() {
       if (!value) next.delete(key)
       else next.set(key, value)
     }
+    if ('orden' in patch) storeSort(patch.orden)
     setParams(next, { replace: true })
   }
 
@@ -47,10 +53,21 @@ export function CatalogPage() {
 
   return (
     <div className="w-full px-3 py-4 md:px-10 md:py-6">
-      <h1 className="font-serif text-4xl">Catálogo</h1>
-      <p className="mt-2 text-muted-foreground">
-        {shelf === 'sala' ? `${visible.length} en la sala` : `${visible.length} en esta vista`}
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-4xl">Catálogo</h1>
+          <p className="mt-2 text-muted-foreground">
+            {shelf === 'sala' ? `${visible.length} en la sala` : `${visible.length} en esta vista`}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSorteoOpen(true)}
+          className="h-11 rounded-full bg-[var(--accent)] px-4 text-sm text-[#1a140c]"
+        >
+          🎲 Sorteo de hoy
+        </button>
+      </div>
       <div className="mt-4 flex gap-2">
         {(
           [
@@ -69,6 +86,24 @@ export function CatalogPage() {
             {label}
           </button>
         ))}
+      </div>
+      <div className="mt-4 flex gap-2" role="group" aria-label="Orden del catálogo">
+        <button
+          type="button"
+          aria-pressed={filters.sort === 'added'}
+          onClick={() => update({ orden: 'added' })}
+          className={`h-10 rounded-full px-4 text-sm ${filters.sort === 'added' ? 'bg-[var(--accent)] text-[#1a140c]' : 'bg-card text-muted-foreground'}`}
+        >
+          Recientes
+        </button>
+        <button
+          type="button"
+          aria-pressed={filters.sort === 'title'}
+          onClick={() => update({ orden: 'title' })}
+          className={`h-10 rounded-full px-4 text-sm ${filters.sort === 'title' ? 'bg-[var(--accent)] text-[#1a140c]' : 'bg-card text-muted-foreground'}`}
+        >
+          A–Z
+        </button>
       </div>
       <div className="mt-6 flex flex-col gap-3">
         <input
@@ -131,6 +166,7 @@ export function CatalogPage() {
           ))}
         </div>
       )}
+      <SorteoDialog open={sorteoOpen} onOpenChange={setSorteoOpen} movies={catalog.movies} statuses={catalog.statuses} />
     </div>
   )
 }
@@ -170,7 +206,25 @@ function readFilters(params: URLSearchParams): CatalogFilters {
     minImdb: numberParam(params.get('imdb')),
     minRt: numberParam(params.get('rt')),
     type: type === 'subscription' || type === 'rent' || type === 'buy' ? type : '',
-    sort: sort === 'rt' || sort === 'year' || sort === 'title' || sort === 'runtime' ? sort : 'imdb',
+    sort: isSortKey(sort) ? sort : (readStoredSort() ?? 'added'),
+  }
+}
+
+function readStoredSort(): SortKey | null {
+  try {
+    const stored = localStorage.getItem(SORT_STORAGE_KEY)
+    return isSortKey(stored) ? stored : null
+  } catch {
+    return null
+  }
+}
+
+function storeSort(value: string) {
+  try {
+    if (isSortKey(value)) localStorage.setItem(SORT_STORAGE_KEY, value)
+    else localStorage.removeItem(SORT_STORAGE_KEY)
+  } catch {
+    // private mode or disabled storage
   }
 }
 

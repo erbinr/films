@@ -180,13 +180,14 @@ export function demoCatalog(): Pick<CatalogSnapshot, 'movies' | 'suggestions'> {
 
 function movie(
   id: string,
-  fields: Omit<MovieDetails, 'id' | 'availability' | 'original_language' | 'title_es' | 'title_en'> &
-    Partial<Pick<MovieDetails, 'original_language' | 'title_es' | 'title_en'>> & { availability: Availability[] },
+  fields: Omit<MovieDetails, 'id' | 'availability' | 'original_language' | 'title_es' | 'title_en' | 'created_at'> &
+    Partial<Pick<MovieDetails, 'original_language' | 'title_es' | 'title_en' | 'created_at'>> & { availability: Availability[] },
 ): MovieDetails {
   return {
     original_language: 'en',
     title_es: null,
     title_en: fields.title ?? null,
+    created_at: '2026-03-01T00:00:00Z',
     ...fields,
     id,
     availability: fields.availability.map((row) => ({ ...row, movie_id: id })),
