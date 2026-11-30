@@ -1,45 +1,57 @@
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
 import { AccentProvider } from '@/accent/accent-context'
 import { AuthProvider, useAuth } from '@/auth/auth-context'
 import { CatalogProvider } from '@/catalog/catalog-context'
+import { AppUpdates } from '@/components/app-updates'
 import { Shell } from '@/components/shell'
 import { Toaster } from '@/components/ui/sonner'
-import { CatalogPage } from '@/pages/catalog'
-import { CinemaPage } from '@/pages/cinema'
-import { HomePage } from '@/pages/home'
-import { LibraryPage } from '@/pages/library'
-import { ListDetailPage, ListsPage } from '@/pages/lists'
-import { LoginPage } from '@/pages/login'
-import { MoviePage } from '@/pages/movie'
-import { SettingsPage } from '@/pages/settings'
+import { PrefsProvider } from '@/prefs/prefs-context'
+import { PageState } from '@/pages/home'
+
+const HomePage = lazy(() => import('@/pages/home').then((module) => ({ default: module.HomePage })))
+const CatalogPage = lazy(() => import('@/pages/catalog').then((module) => ({ default: module.CatalogPage })))
+const CinemaPage = lazy(() => import('@/pages/cinema').then((module) => ({ default: module.CinemaPage })))
+const LibraryPage = lazy(() => import('@/pages/library').then((module) => ({ default: module.LibraryPage })))
+const ListsPage = lazy(() => import('@/pages/lists').then((module) => ({ default: module.ListsPage })))
+const ListDetailPage = lazy(() => import('@/pages/lists').then((module) => ({ default: module.ListDetailPage })))
+const MoviePage = lazy(() => import('@/pages/movie').then((module) => ({ default: module.MoviePage })))
+const SettingsPage = lazy(() => import('@/pages/settings').then((module) => ({ default: module.SettingsPage })))
+const RecuentoPage = lazy(() => import('@/pages/recuento').then((module) => ({ default: module.RecuentoPage })))
+const LoginPage = lazy(() => import('@/pages/login').then((module) => ({ default: module.LoginPage })))
 
 export default function App() {
   return (
     <AuthProvider>
       <AccentProvider>
-        <BrowserRouter>
-          <DemoQuery />
-          <ResumeNext />
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route element={<BrowseLayout />}>
-              <Route element={<Shell />}>
-                <Route index element={<HomePage />} />
-                <Route path="catalogo" element={<CatalogPage />} />
-                <Route path="cinema" element={<CinemaPage />} />
-                <Route path="pelicula/:id" element={<MoviePage />} />
-                <Route path="vistas" element={<LibraryPage status="watched" />} />
-                <Route path="para-ver" element={<LibraryPage status="watchlist" />} />
-                <Route path="listas" element={<ListsPage />} />
-                <Route path="listas/:id" element={<ListDetailPage />} />
-                <Route path="ajustes" element={<SettingsPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Route>
-            </Route>
-          </Routes>
-          <Toaster />
-        </BrowserRouter>
+        <PrefsProvider>
+          <BrowserRouter>
+            <DemoQuery />
+            <ResumeNext />
+            <Suspense fallback={<PageState title="Cargando…" />}>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route element={<BrowseLayout />}>
+                  <Route element={<Shell />}>
+                    <Route index element={<HomePage />} />
+                    <Route path="catalogo" element={<CatalogPage />} />
+                    <Route path="cinema" element={<CinemaPage />} />
+                    <Route path="pelicula/:id" element={<MoviePage />} />
+                    <Route path="vistas" element={<LibraryPage status="watched" />} />
+                    <Route path="para-ver" element={<LibraryPage status="watchlist" />} />
+                    <Route path="listas" element={<ListsPage />} />
+                    <Route path="listas/:id" element={<ListDetailPage />} />
+                    <Route path="ajustes" element={<SettingsPage />} />
+                    <Route path="recuento" element={<RecuentoPage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Route>
+                </Route>
+              </Routes>
+            </Suspense>
+            <Toaster />
+            <AppUpdates />
+          </BrowserRouter>
+        </PrefsProvider>
       </AccentProvider>
     </AuthProvider>
   )

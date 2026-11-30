@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/auth-context'
+import { usePrefs } from '@/prefs/prefs-context'
 import { demoRepository, supabaseRepository, type FilmsRepository } from '@/data/repository'
 import { pickSuggestionDate, suggestionsForDate } from '@/lib/catalog'
 import { todayInLisbon } from '@/lib/format'
-import type { CatalogSnapshot, FilmList, Suggestion, UserStatus, WatchStatus } from '@/lib/types'
+import { availabilityInCountry, isAvailableInCountry, passesHousePrefs } from '@/lib/prefs'
+import type { CatalogSnapshot, FilmList, MovieDetails, Suggestion, UserStatus, WatchStatus } from '@/lib/types'
 
 type CatalogValue = CatalogSnapshot & {
   loading: boolean
@@ -12,11 +14,14 @@ type CatalogValue = CatalogSnapshot & {
   detail: string | null
   suggestionDate: string | null
   todaySuggestions: Suggestion[]
+  browseMovies: MovieDetails[]
+  offersFor: (movie: MovieDetails) => MovieDetails['availability']
   refresh: () => Promise<void>
   statusFor: (movieId: string) => UserStatus | undefined
   setStatus: (movieId: string, status: WatchStatus | null) => Promise<void>
   markWatched: (movieId: string, rating: number) => Promise<void>
   setRating: (movieId: string, rating: number | null) => Promise<void>
+  setWatchedAt: (movieId: string, watchedAt: string) => Promise<void>
   createList: (name: string, description: string | null) => Promise<FilmList | null>
   updateList: (listId: string, name: string, description: string | null) => Promise<void>
   deleteList: (listId: string) => Promise<void>
@@ -27,11 +32,13 @@ const CatalogContext = createContext<CatalogValue | null>(null)
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth()
+  const { country, prefs } = usePrefs()
   const repo: FilmsRepository = user?.demo ? demoRepository : supabaseRepository
   const [snapshot, setSnapshot] = useState<CatalogSnapshot>({
     movies: [],
     suggestions: [],
     statuses: [],
+    partnerStatuses: [],
     lists: [],
     items: [],
   })
@@ -186,6 +193,24 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     [repo, snapshot.statuses, user],
   )
 
+  const setWatchedAt = useCallback(
+    async (movieId: string, watchedAt: string) => {
+      if (!user) return
+      const previous = snapshot.statuses
+      setSnapshot((state) => ({
+        ...state,
+        statuses: state.statuses.map((row) => (row.movie_id === movieId ? { ...row, watched_at: watchedAt } : row)),
+      }))
+      try {
+        await repo.setWatchedAt(user.id, movieId, watchedAt)
+      } catch (caught) {
+        setSnapshot((state) => ({ ...state, statuses: previous }))
+        toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar la fecha')
+      }
+    },
+    [repo, snapshot.statuses, user],
+  )
+
   const createList = useCallback(
     async (name: string, description: string | null) => {
       if (!user) return null
@@ -272,7 +297,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     snapshot.suggestions.map((item) => item.date),
     todayInLisbon(),
   )
-  const todaySuggestions = suggestionsForDate(snapshot.suggestions, suggestionDate)
+  const todaySuggestions = suggestionsForDate(snapshot.suggestions, suggestionDate).filter((item) => {
+    const movie = snapshot.movies.find((entry) => entry.id === item.movie_id)
+    if (!movie) return false
+    return isAvailableInCountry(movie, country) && passesHousePrefs(movie, prefs)
+  })
+  const browseMovies = snapshot.movies.filter((movie) => isAvailableInCountry(movie, country) && passesHousePrefs(movie, prefs))
+  const offersFor = (movie: MovieDetails) => availabilityInCountry(movie, country)
 
   const value = useMemo<CatalogValue>(
     () => ({
@@ -282,11 +313,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       detail,
       suggestionDate,
       todaySuggestions,
+      browseMovies,
+      offersFor,
       refresh,
       statusFor,
       setStatus,
       markWatched,
       setRating,
+      setWatchedAt,
       createList,
       updateList,
       deleteList,
@@ -299,11 +333,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       detail,
       suggestionDate,
       todaySuggestions,
+      browseMovies,
+      offersFor,
       refresh,
       statusFor,
       setStatus,
       markWatched,
       setRating,
+      setWatchedAt,
       createList,
       updateList,
       deleteList,

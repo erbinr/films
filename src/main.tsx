@@ -18,15 +18,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       hadController = true
       return
     }
-    window.location.reload()
+    window.dispatchEvent(new Event('films:sw-updated'))
   })
-  const update = () => {
-    void navigator.serviceWorker.getRegistration().then((registration) => registration?.update())
-  }
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register('/sw.js').then((registration) => registration.update())
-  })
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') update()
   })
 }
