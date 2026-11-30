@@ -32,6 +32,7 @@ export type MovieDraft = {
   tmdb_vote_average: number | null
   director: string | null
   availability: AvailabilityDraft[]
+  watch_providers: Record<string, TmdbRegion>
 }
 
 type CrewCredit = { job?: string; name?: string }
@@ -145,7 +146,8 @@ export async function loadMovieDraft(token: string, tmdbId: number): Promise<Mov
     trailer_url: pickEnglishTrailer(videos.results ?? []),
     tmdb_vote_average: vote,
     director: directors.length > 0 ? directors.join(', ') : null,
-    availability: mapWatchRegion(details['watch/providers']?.results?.PT),
+    watch_providers: details['watch/providers']?.results ?? {},
+    availability: mapWatchRegion(details['watch/providers']?.results?.PT, 'PT'),
   }
 }
 
@@ -176,4 +178,59 @@ async function titleInLanguage(token: string, tmdbId: number, language: string):
 function blankToNull(value: string | undefined): string | null {
   const trimmed = value?.trim()
   return trimmed ? trimmed : null
+}
+
+
+export async function loadWatchProviders(token: string, tmdbId: number): Promise<Record<string, TmdbRegion>> {
+  const payload = (await tmdbFetch(`/movie/${tmdbId}/watch/providers`, token)) as {
+    results?: Record<string, TmdbRegion>
+  }
+  return payload.results ?? {}
+}
+
+export type TmdbSearchResult = {
+  tmdb_id: number
+  title: string
+  original_title: string | null
+  year: number | null
+  overview: string | null
+  poster_url: string | null
+  tmdb_vote_average: number | null
+  genres: string[]
+}
+
+export async function searchTmdbMovies(token: string, query: string): Promise<TmdbSearchResult[]> {
+  const params = new URLSearchParams({
+    query,
+    include_adult: 'false',
+    language: 'es-ES',
+  })
+  const payload = (await tmdbFetch(`/search/movie?${params.toString()}`, token)) as {
+    results?: Array<{
+      id?: number
+      title?: string
+      original_title?: string
+      release_date?: string
+      overview?: string
+      poster_path?: string
+      vote_average?: number
+      genre_ids?: number[]
+    }>
+  }
+  return (payload.results ?? [])
+    .filter((hit): hit is typeof hit & { id: number } => typeof hit.id === 'number')
+    .slice(0, 12)
+    .map((hit) => {
+      const vote = typeof hit.vote_average === 'number' ? Math.round(hit.vote_average * 10) / 10 : null
+      return {
+        tmdb_id: hit.id,
+        title: hit.title?.trim() || hit.original_title?.trim() || `TMDB ${hit.id}`,
+        original_title: hit.original_title?.trim() || null,
+        year: releaseYear(hit.release_date),
+        overview: hit.overview?.trim() || null,
+        poster_url: imageUrl(hit.poster_path, 'w342'),
+        tmdb_vote_average: vote != null && vote > 0 ? vote : null,
+        genres: [],
+      }
+    })
 }

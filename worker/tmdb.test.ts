@@ -12,19 +12,20 @@ import {
 } from './tmdb'
 
 describe('mapProvider', () => {
-  it('mapea los proveedores de la casa y deja fuera el resto', () => {
+  it('mapea los proveedores conocidos y slugifica el resto', () => {
     expect(mapProvider(8, 'Netflix')).toBe('netflix')
     expect(mapProvider(9, 'Amazon Prime Video')).toBe('prime')
     expect(mapProvider(119, 'Amazon Prime Video with Ads')).toBe('prime')
     expect(mapProvider(350, 'Apple TV Plus')).toBe('appletv_plus')
     expect(mapProvider(2, 'Apple TV')).toBe('appletv_store')
-    expect(mapProvider(384, 'HBO Max')).toBeNull()
+    expect(mapProvider(384, 'HBO Max')).toBe('hbo_max')
   })
 })
 
 describe('mapWatchRegion', () => {
   it('traduce flatrate, rent y buy y no duplica Prime', () => {
     const rows = mapWatchRegion({
+
       link: 'https://www.justwatch.com/pt/filme/f1',
       flatrate: [
         { provider_id: 9, provider_name: 'Amazon Prime Video' },
@@ -39,6 +40,14 @@ describe('mapWatchRegion', () => {
       'appletv_store:buy',
     ])
     expect(rows[0]?.url).toContain('justwatch.com')
+    expect(rows.every((row) => row.country === 'PT')).toBe(true)
+    const ve = mapWatchRegion(
+      { flatrate: [{ provider_id: 384, provider_name: 'HBO Max' }] },
+      'VE',
+    )
+    expect(ve).toEqual([
+      expect.objectContaining({ provider: 'hbo_max', country: 'VE', type: 'subscription' }),
+    ])
   })
 })
 
