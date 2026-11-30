@@ -1,14 +1,21 @@
 import { tokenMatches, readBearer } from './auth'
 import { advanceCinema, readCinemaPublic } from './cinema'
+import { addCatalogMovie, RateLimitError, searchCatalogExternal } from './catalog-add'
 import { ingestMovies, refreshStale } from './ingest'
+import { dispatchAvailabilityNotifications, dispatchCinemaWeek, dispatchDailyPicks, sendTestNotification } from './notify'
+import { normalizeRegionCode, syncRegion } from './region'
 import { loadUserSignals } from './signals'
 import { parseIngestBody, parseRefreshDays } from './tmdb'
+import { authorizeUser } from './user-auth'
 
 type SecretEnv = Env & {
   TMDB_READ_TOKEN: string
   SUPABASE_SERVICE_ROLE_KEY: string
   INGEST_TOKEN: string
   OMDB_API_KEY?: string
+  VAPID_PUBLIC_KEY?: string
+  VAPID_PRIVATE_KEY?: string
+  VAPID_SUBJECT?: string
 }
 
 const JSON_HEADERS = {
@@ -21,9 +28,18 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname === '/api/config' && request.method === 'GET') {
-      return json({ googleClientId: env.GOOGLE_CLIENT_ID })
+      return json({
+        googleClientId: env.GOOGLE_CLIENT_ID,
+        vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null,
+      })
     }
+    if (url.pathname === '/api/geo' && request.method === 'GET') return handleGeo(request)
     if (url.pathname === '/api/cinema' && request.method === 'GET') return handleCinema(request, env, ctx)
+    const regionMatch = /^\/api\/region\/([A-Za-z]{2})$/.exec(url.pathname)
+    if (regionMatch && request.method === 'GET') return handleRegion(request, env, regionMatch[1] ?? '')
+    if (url.pathname === '/api/search' && request.method === 'GET') return handleSearch(request, env)
+    if (url.pathname === '/api/movies' && request.method === 'POST') return handleAddMovie(request, env)
+    if (url.pathname === '/api/notifications/test' && request.method === 'POST') return handleNotificationTest(request, env)
     if (url.pathname === '/api/admin/ingest') return handleIngest(request, env)
     if (url.pathname === '/api/admin/refresh') return handleRefresh(request, env)
     if (url.pathname === '/api/admin/user-signals') return handleSignals(request, env)
@@ -35,6 +51,10 @@ export default {
   async scheduled(controller, env, ctx): Promise<void> {
     if (controller.cron === '*/10 * * * *') {
       ctx.waitUntil(runCinema(env))
+      return
+    }
+    if (controller.cron === '0 18 * * *') {
+      ctx.waitUntil(runDailyNotifications(env))
       return
     }
     if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -83,7 +103,7 @@ async function handleCinema(_request: Request, env: SecretEnv, ctx: ExecutionCon
   if (!current.fresh && env.TMDB_READ_TOKEN && env.SUPABASE_SERVICE_ROLE_KEY) {
     ctx.waitUntil(runCinema(env))
   }
-  return json(current)
+  return jsonPublic(current)
 }
 
 async function handleCinemaAdmin(request: Request, env: SecretEnv): Promise<Response> {
@@ -161,6 +181,96 @@ async function handleRefresh(request: Request, env: SecretEnv): Promise<Response
   }
 }
 
+
+async function handleGeo(request: Request): Promise<Response> {
+  const cfCountry = (request as Request & { cf?: { country?: string } }).cf?.country
+  const header = request.headers.get('CF-IPCountry')
+  const country = normalizeRegionCode(cfCountry) ?? normalizeRegionCode(header)
+  return json({ country })
+}
+
+async function handleRegion(
+  _request: Request,
+  env: SecretEnv,
+  raw: string,
+): Promise<Response> {
+  const country = normalizeRegionCode(raw)
+  if (!country) return json({ error: 'Código de país no válido.' }, 400)
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: 'Faltan secretos del Worker.' }, 503)
+  try {
+    const status = await syncRegion(env, country)
+    return json(status)
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'region sync failed', error: error instanceof Error ? error.message : 'unknown' }))
+    return json({
+      error: 'No se pudo preparar la disponibilidad de ese país.',
+      detail: error instanceof Error ? error.message : 'unknown',
+    }, 502)
+  }
+}
+
+async function handleSearch(request: Request, env: SecretEnv): Promise<Response> {
+  const user = await authorizeUser(request, env)
+  if (user instanceof Response) return user
+  if (!env.TMDB_READ_TOKEN) return json({ error: 'Faltan secretos del Worker.' }, 503)
+  const query = new URL(request.url).searchParams.get('q') ?? ''
+  try {
+    const body = await searchCatalogExternal(env, user.id, query)
+    return json(body)
+  } catch (error) {
+    if (error instanceof RateLimitError) return json({ error: error.message }, 429)
+    console.error(JSON.stringify({ message: 'external search failed', error: error instanceof Error ? error.message : 'unknown' }))
+    return json({ error: 'No se pudo buscar fuera del catálogo.' }, 502)
+  }
+}
+
+async function handleAddMovie(request: Request, env: SecretEnv): Promise<Response> {
+  const user = await authorizeUser(request, env)
+  if (user instanceof Response) return user
+  if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: 'Faltan secretos del Worker.' }, 503)
+  const parsed = await readJson(request)
+  if ('error' in parsed) return json({ error: parsed.error }, 400)
+  const value = parsed.value as { tmdb_id?: unknown }
+  const tmdbId = typeof value.tmdb_id === 'number' ? value.tmdb_id : Number(value.tmdb_id)
+  if (!Number.isInteger(tmdbId) || tmdbId <= 0) return json({ error: 'Falta tmdb_id.' }, 400)
+  try {
+    const body = await addCatalogMovie(env, user.id, tmdbId)
+    return json(body)
+  } catch (error) {
+    if (error instanceof RateLimitError) return json({ error: error.message }, error.message.includes('máximo') || error.message.includes('seguido') ? 429 : 400)
+    console.error(JSON.stringify({ message: 'add movie failed', error: error instanceof Error ? error.message : 'unknown' }))
+    return json({ error: 'No se pudo añadir la película.' }, 502)
+  }
+}
+
+async function handleNotificationTest(request: Request, env: SecretEnv): Promise<Response> {
+  const user = await authorizeUser(request, env)
+  if (user instanceof Response) return user
+  try {
+    const body = await sendTestNotification(env, user.id)
+    return json({ ok: true, ...body })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'No se pudo enviar el aviso de prueba.'
+    return json({ error: message }, 400)
+  }
+}
+
+async function runDailyNotifications(env: SecretEnv): Promise<void> {
+  const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Lisbon', weekday: 'short' }).format(new Date())
+  await runLogged('availability notifications', () => dispatchAvailabilityNotifications(env))
+  if (weekday === 'Sun') await runLogged('cinema week notifications', () => dispatchCinemaWeek(env))
+  if (weekday === 'Fri' || weekday === 'Sat') await runLogged('daily pick notifications', () => dispatchDailyPicks(env))
+}
+
+async function runLogged(label: string, work: () => Promise<{ sent: number }>): Promise<void> {
+  try {
+    const result = await work()
+    console.log(JSON.stringify({ message: label, ...result }))
+  } catch (error) {
+    console.error(JSON.stringify({ message: `${label} failed`, error: error instanceof Error ? error.message : 'unknown' }))
+  }
+}
+
 async function authorize(request: Request, env: SecretEnv): Promise<Response | null> {
   if (!env.INGEST_TOKEN || !env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return json({ error: 'Faltan secretos del Worker. Mira el README.' }, 503)
@@ -184,4 +294,15 @@ async function readJson(request: Request): Promise<{ value: unknown } | { error:
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS })
+}
+
+function jsonPublic(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=60, stale-while-revalidate=540',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
 }

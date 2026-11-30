@@ -44,10 +44,11 @@ export type AvailabilityType = 'subscription' | 'rent' | 'buy'
 
 export type AvailabilityDraft = {
   provider: string
+  provider_name: string
   type: AvailabilityType
   price_eur: null
   url: string | null
-  country: 'PT'
+  country: string
 }
 
 const PROVIDER_BY_ID: Record<number, string> = {
@@ -58,7 +59,18 @@ const PROVIDER_BY_ID: Record<number, string> = {
   350: 'appletv_plus',
 }
 
-export function mapProvider(providerId: number, providerName: string): string | null {
+export function slugifyProviderName(providerName: string): string {
+  const slug = providerName
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 41)
+  return slug || 'provider'
+}
+
+export function mapProvider(providerId: number, providerName: string): string {
   const known = PROVIDER_BY_ID[providerId]
   if (known) return known
   const name = providerName.trim().toLowerCase()
@@ -66,10 +78,10 @@ export function mapProvider(providerId: number, providerName: string): string | 
   if (name.includes('apple tv+') || name.includes('apple tv plus')) return 'appletv_plus'
   if (name === 'apple tv' || name.includes('itunes')) return 'appletv_store'
   if (name.includes('prime video') || name.includes('amazon prime')) return 'prime'
-  return null
+  return slugifyProviderName(providerName)
 }
 
-export function mapWatchRegion(region: TmdbRegion | undefined): AvailabilityDraft[] {
+export function mapWatchRegion(region: TmdbRegion | undefined, country = 'PT'): AvailabilityDraft[] {
   if (!region) return []
   const url = region.link && region.link.startsWith('https://') ? region.link : null
   const groups: Array<[TmdbProvider[] | undefined, AvailabilityType]> = [
@@ -79,15 +91,34 @@ export function mapWatchRegion(region: TmdbRegion | undefined): AvailabilityDraf
   ]
   const seen = new Set<string>()
   const rows: AvailabilityDraft[] = []
+  const code = country.trim().toUpperCase()
   for (const [providers, type] of groups) {
     for (const provider of providers ?? []) {
       const slug = mapProvider(provider.provider_id, provider.provider_name)
-      if (!slug) continue
       const key = `${slug}:${type}`
       if (seen.has(key)) continue
       seen.add(key)
-      rows.push({ provider: slug, type, price_eur: null, url, country: 'PT' })
+      rows.push({
+        provider: slug,
+        provider_name: provider.provider_name.trim() || slug,
+        type,
+        price_eur: null,
+        url,
+        country: code,
+      })
     }
+  }
+  return rows
+}
+
+export function mapAllWatchRegions(results: Record<string, TmdbRegion> | undefined, countries?: string[]): AvailabilityDraft[] {
+  if (!results) return []
+  const codes = countries && countries.length > 0 ? countries : Object.keys(results)
+  const rows: AvailabilityDraft[] = []
+  for (const code of codes) {
+    const region = results[code]
+    if (!region) continue
+    rows.push(...mapWatchRegion(region, code))
   }
   return rows
 }
@@ -181,7 +212,7 @@ export function translationTitle(
   return any?.data?.title?.trim() || null
 }
 
-export function imageUrl(path: string | null | undefined, size: 'w780' | 'w1280'): string | null {
+export function imageUrl(path: string | null | undefined, size: 'w185' | 'w342' | 'w780' | 'w1280'): string | null {
   if (!path) return null
   return `${TMDB_IMAGE}/${size}${path}`
 }

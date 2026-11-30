@@ -1,5 +1,6 @@
-import { planSuggestions, type AvailabilityDraft } from './tmdb'
+import { mapAllWatchRegions, planSuggestions, type AvailabilityDraft } from './tmdb'
 import type { MovieDraft } from './tmdb-client'
+import type { TmdbRegion } from './tmdb'
 
 export type FilmsEnv = {
   SUPABASE_URL: string
@@ -34,6 +35,7 @@ type MovieWrite = {
   director: string | null
   imdb_rating?: number
   rt_score?: number
+  watch_providers?: Record<string, TmdbRegion>
 }
 
 export async function upsertMovie(
@@ -59,6 +61,7 @@ export async function upsertMovie(
     trailer_url: draft.trailer_url,
     tmdb_vote_average: draft.tmdb_vote_average,
     director: draft.director,
+    watch_providers: draft.watch_providers,
   }
   if (ratings.imdb_rating != null) row.imdb_rating = ratings.imdb_rating
   if (ratings.rt_score != null) row.rt_score = ratings.rt_score
@@ -69,32 +72,166 @@ export async function upsertMovie(
   })
   const movie = rows[0]
   if (!movie) throw new Error('Supabase no devolvió la película.')
-  await replaceAvailability(env, movie.id, draft.availability)
+  const countries = await listSyncedCountries(env)
+  const availability = mapAllWatchRegions(draft.watch_providers, countries)
+  await replaceAvailability(env, movie.id, availability, countries)
   return movie
 }
 
-async function replaceAvailability(env: FilmsEnv, movieId: string, rows: AvailabilityDraft[]): Promise<void> {
-  await rest(env, `films_availability?movie_id=eq.${movieId}&country=eq.PT`, {
-    method: 'DELETE',
-    headers: { Prefer: 'return=minimal' },
-  })
-  if (rows.length === 0) return
+export async function replaceAvailability(
+  env: FilmsEnv,
+  movieId: string,
+  rows: AvailabilityDraft[],
+  countries: string[],
+): Promise<void> {
+  const uniqueCountries = [...new Set(countries.map((code) => code.toUpperCase()).filter((code) => /^[A-Z]{2}$/.test(code)))]
+  if (uniqueCountries.length === 0) return
+  const filter = `movie_id=eq.${movieId}&country=in.(${uniqueCountries.join(',')})`
+  const existing = await rest<{ provider: string; type: string; country: string }[]>(
+    env,
+    `films_availability?select=provider,type,country&${filter}`,
+    { method: 'GET' },
+  )
+  const incoming = rows.filter((row) => uniqueCountries.includes(row.country))
+  const before = new Set(existing.map((row) => `${row.country}:${row.provider}:${row.type}`))
+  const after = new Set(incoming.map((row) => `${row.country}:${row.provider}:${row.type}`))
+  const changes: Array<{ movie_id: string; country: string; provider: string; type: string; change: 'arrived' | 'left' }> = []
+  for (const key of after) {
+    if (before.has(key)) continue
+    const [country, provider, type] = key.split(':') as [string, string, string]
+    changes.push({ movie_id: movieId, country, provider, type, change: 'arrived' })
+  }
+  for (const key of before) {
+    if (after.has(key)) continue
+    const [country, provider, type] = key.split(':') as [string, string, string]
+    changes.push({ movie_id: movieId, country, provider, type, change: 'left' })
+  }
+  await rest(env, `films_availability?${filter}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } })
   const checkedAt = new Date().toISOString()
-  await rest(env, 'films_availability', {
+  if (incoming.length > 0) {
+    await rest(env, 'films_availability', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify(
+        incoming.map((row) => ({
+          movie_id: movieId,
+          provider: row.provider,
+          type: row.type,
+          price_eur: row.price_eur,
+          url: row.url,
+          country: row.country,
+          checked_at: checkedAt,
+        })),
+      ),
+    })
+  }
+  if (changes.length > 0) {
+    await rest(env, 'films_availability_changes', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify(changes),
+    })
+  }
+  const names = new Map<string, string>()
+  for (const row of incoming) {
+    if (row.provider_name) names.set(row.provider, row.provider_name)
+  }
+  if (names.size > 0) {
+    await rest(env, 'films_provider_names?on_conflict=slug', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify([...names].map(([slug, name]) => ({ slug, name }))),
+    })
+  }
+}
+
+export type MovieRegionRow = {
+  id: string
+  tmdb_id: number
+  title: string
+  watch_providers: Record<string, TmdbRegion> | null
+}
+
+export async function listCatalogForRegion(env: FilmsEnv): Promise<MovieRegionRow[]> {
+  const rows = await rest<Array<{ id: string; tmdb_id: number | null; title: string; watch_providers: Record<string, TmdbRegion> | null }>>(
+    env,
+    'films_movies?select=id,tmdb_id,title,watch_providers&tmdb_id=not.is.null&limit=500',
+    { method: 'GET' },
+  )
+  return rows
+    .filter((row): row is typeof row & { tmdb_id: number } => typeof row.tmdb_id === 'number')
+    .map((row) => ({ id: row.id, tmdb_id: row.tmdb_id, title: row.title, watch_providers: row.watch_providers }))
+}
+
+export async function listSyncedCountries(env: FilmsEnv): Promise<string[]> {
+  const rows = await rest<{ country: string }[]>(env, 'films_region_sync?select=country', { method: 'GET' })
+  const codes = rows.map((row) => row.country).filter((code) => /^[A-Z]{2}$/.test(code))
+  return codes.includes('PT') ? codes : ['PT', ...codes]
+}
+
+export async function findMovieByTmdbId(env: FilmsEnv, tmdbId: number): Promise<StoredMovie | null> {
+  const rows = await rest<StoredMovie[]>(
+    env,
+    `films_movies?select=id,tmdb_id,imdb_id,title,year&tmdb_id=eq.${tmdbId}&limit=1`,
+    { method: 'GET' },
+  )
+  return rows[0] ?? null
+}
+
+export async function saveWatchProviders(
+  env: FilmsEnv,
+  rows: Array<{ id: string; watch_providers: Record<string, TmdbRegion> }>,
+): Promise<void> {
+  for (const row of rows) {
+    await rest(env, `films_movies?id=eq.${row.id}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ watch_providers: row.watch_providers }),
+    })
+  }
+}
+
+export function inFilter(ids: string[]): string {
+  return `(${ids.map((id) => `"${id}"`).join(',')})`
+}
+
+export type RegionSyncRow = {
+  country: string
+  status: 'pending' | 'ready' | 'error'
+  checked_at: string | null
+  movies_done: number
+  movies_total: number
+  error: string | null
+}
+
+export async function upsertRegionSync(env: FilmsEnv, row: RegionSyncRow): Promise<void> {
+  await rest(env, 'films_region_sync?on_conflict=country', {
     method: 'POST',
-    headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify(
-      rows.map((row) => ({
-        movie_id: movieId,
-        provider: row.provider,
-        type: row.type,
-        price_eur: row.price_eur,
-        url: row.url,
-        country: row.country,
-        checked_at: checkedAt,
-      })),
-    ),
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify(row),
   })
+}
+
+export async function readRegionSync(env: FilmsEnv, country: string): Promise<RegionSyncRow | null> {
+  const rows = await rest<RegionSyncRow[]>(
+    env,
+    `films_region_sync?select=country,status,checked_at,movies_done,movies_total,error&country=eq.${country}`,
+    { method: 'GET' },
+  )
+  return rows[0] ?? null
+}
+
+export async function materializeCountryAvailability(
+  env: FilmsEnv,
+  country: string,
+  movies: MovieRegionRow[],
+): Promise<void> {
+  const codes = [country.toUpperCase()]
+  for (const movie of movies) {
+    if (!movie.watch_providers) continue
+    const rows = mapAllWatchRegions(movie.watch_providers, codes)
+    await replaceAvailability(env, movie.id, rows, codes)
+  }
 }
 
 export async function listStaleMovies(env: FilmsEnv, olderThanDays: number, limit = 200): Promise<StoredMovie[]> {
@@ -209,7 +346,7 @@ export async function writeCinemaBill(env: FilmsEnv, row: CinemaBillRow): Promis
   })
 }
 
-async function rest<T = unknown>(env: FilmsEnv, path: string, init: RequestInit): Promise<T> {
+export async function rest<T = unknown>(env: FilmsEnv, path: string, init: RequestInit): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('apikey', env.SUPABASE_SERVICE_ROLE_KEY)
   headers.set('Authorization', `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`)
