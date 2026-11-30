@@ -11,6 +11,8 @@ export const TYPE_LABEL: Record<string, string> = {
   buy: 'Compra',
 }
 
-export function providerLabel(slug: string): string {
-  return PROVIDERS[slug]?.label ?? slug
+export function providerLabel(slug: string, name?: string | null): string {
+  if (PROVIDERS[slug]?.label) return PROVIDERS[slug].label
+  if (name?.trim()) return name.trim()
+  return slug.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 }

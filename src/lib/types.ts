@@ -77,8 +77,19 @@ export type CatalogSnapshot = {
   movies: MovieDetails[]
   suggestions: Suggestion[]
   statuses: UserStatus[]
+  partnerStatuses: UserStatus[]
   lists: FilmList[]
   items: ListItem[]
+}
+
+export type AvailabilityChange = {
+  id: string
+  movie_id: string
+  country: string
+  provider: string
+  type: string
+  change: 'arrived' | 'left'
+  detected_at: string
 }
 
 export type SessionUser = {
