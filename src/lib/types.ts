@@ -3,6 +3,14 @@ export type WatchStatus = 'watched' | 'watchlist' | 'not_interested'
 export type Shelf = 'sala' | 'vistas' | 'ocultas'
 export type SortKey = 'added' | 'title' | 'imdb' | 'rt' | 'year' | 'runtime'
 
+export type CastMember = {
+  tmdb_id: number
+  name: string
+  character: string | null
+  profile_url: string | null
+  order: number
+}
+
 export type Movie = {
   id: string
   tmdb_id: number | null
@@ -24,6 +32,7 @@ export type Movie = {
   rt_score: number | null
   tmdb_vote_average: number | null
   director: string | null
+  main_cast: CastMember[] | null
   created_at: string | null
 }
 

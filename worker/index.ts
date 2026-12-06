@@ -1,6 +1,7 @@
 import { tokenMatches, readBearer } from './auth'
 import { advanceCinema, readCinemaPublic } from './cinema'
 import { addCatalogMovie, RateLimitError, searchCatalogExternal } from './catalog-add'
+import { backfillMainCast } from './cast-backfill'
 import { ingestMovies, refreshStale } from './ingest'
 import { dispatchAvailabilityNotifications, dispatchCinemaWeek, dispatchDailyPicks, sendTestNotification } from './notify'
 import { normalizeRegionCode, syncRegion } from './region'
@@ -35,6 +36,7 @@ export default {
     }
     if (url.pathname === '/api/geo' && request.method === 'GET') return handleGeo(request)
     if (url.pathname === '/api/cinema' && request.method === 'GET') return handleCinema(request, env, ctx)
+    if (url.pathname === '/api/cast-backfill' && request.method === 'GET') return handleCastBackfill(request, env, ctx)
     const regionMatch = /^\/api\/region\/([A-Za-z]{2})$/.exec(url.pathname)
     if (regionMatch && request.method === 'GET') return handleRegion(request, env, regionMatch[1] ?? '')
     if (url.pathname === '/api/search' && request.method === 'GET') return handleSearch(request, env)
@@ -54,7 +56,7 @@ export default {
       return
     }
     if (controller.cron === '0 18 * * *') {
-      ctx.waitUntil(runDailyNotifications(env))
+      ctx.waitUntil(runDailyNotifications(env).then(() => runCastBackfill(env)))
       return
     }
     if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -181,6 +183,23 @@ async function handleRefresh(request: Request, env: SecretEnv): Promise<Response
   }
 }
 
+
+
+async function handleCastBackfill(_request: Request, env: SecretEnv, _ctx: ExecutionContext): Promise<Response> {
+  if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: 'Faltan secretos del Worker.' }, 503)
+  const result = await backfillMainCast(env)
+  return json({ ok: result.failed === 0, ...result })
+}
+
+async function runCastBackfill(env: SecretEnv): Promise<void> {
+  if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) return
+  try {
+    const result = await backfillMainCast(env)
+    console.log(JSON.stringify({ message: 'cast backfill', filled: result.filled, failed: result.failed, remaining: result.remaining, with_cast: result.with_cast, total: result.total }))
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'cast backfill failed', error: error instanceof Error ? error.message : 'unknown' }))
+  }
+}
 
 async function handleGeo(request: Request): Promise<Response> {
   const cfCountry = (request as Request & { cf?: { country?: string } }).cf?.country
