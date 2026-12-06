@@ -3,10 +3,13 @@ import {
   imageUrl,
   mapWatchRegion,
   pickEnglishTrailer,
+  pickMainCast,
   pickSearchHit,
   releaseYear,
   translationTitle,
   type AvailabilityDraft,
+  type MainCastMember,
+  type TmdbCastCredit,
   type TmdbRegion,
   type TmdbSearchMovie,
   type TmdbTranslation,
@@ -31,6 +34,7 @@ export type MovieDraft = {
   trailer_url: string | null
   tmdb_vote_average: number | null
   director: string | null
+  main_cast: MainCastMember[]
   availability: AvailabilityDraft[]
   watch_providers: Record<string, TmdbRegion>
 }
@@ -48,7 +52,7 @@ type DetailsResponse = {
   backdrop_path?: string | null
   vote_average?: number
   genres?: { name?: string }[]
-  credits?: { crew?: CrewCredit[] }
+  credits?: { crew?: CrewCredit[]; cast?: TmdbCastCredit[] }
   external_ids?: { imdb_id?: string | null }
   translations?: { translations?: TmdbTranslation[] }
   'watch/providers'?: { results?: Record<string, TmdbRegion> }
@@ -146,6 +150,7 @@ export async function loadMovieDraft(token: string, tmdbId: number): Promise<Mov
     trailer_url: pickEnglishTrailer(videos.results ?? []),
     tmdb_vote_average: vote,
     director: directors.length > 0 ? directors.join(', ') : null,
+    main_cast: pickMainCast(details.credits?.cast),
     watch_providers: details['watch/providers']?.results ?? {},
     availability: mapWatchRegion(details['watch/providers']?.results?.PT, 'PT'),
   }

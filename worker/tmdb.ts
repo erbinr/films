@@ -217,6 +217,38 @@ export function imageUrl(path: string | null | undefined, size: 'w185' | 'w342' 
   return `${TMDB_IMAGE}/${size}${path}`
 }
 
+export const MAIN_CAST_LIMIT = 6
+
+export type TmdbCastCredit = {
+  id?: number
+  name?: string
+  character?: string
+  profile_path?: string | null
+  order?: number
+}
+
+export type MainCastMember = {
+  tmdb_id: number
+  name: string
+  character: string | null
+  profile_url: string | null
+  order: number
+}
+
+export function pickMainCast(credits: readonly TmdbCastCredit[] | undefined, limit = MAIN_CAST_LIMIT): MainCastMember[] {
+  return [...(credits ?? [])]
+    .filter((person) => person.name?.trim())
+    .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999))
+    .slice(0, limit)
+    .map((person, index) => ({
+      tmdb_id: typeof person.id === 'number' ? person.id : 0,
+      name: (person.name ?? '').trim(),
+      character: person.character?.trim() ? person.character.trim() : null,
+      profile_url: imageUrl(person.profile_path, 'w185'),
+      order: typeof person.order === 'number' ? person.order : index,
+    }))
+}
+
 export type SuggestionPlan = {
   movie_id: string
   position: number

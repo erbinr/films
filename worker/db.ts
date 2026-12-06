@@ -1,6 +1,6 @@
 import { mapAllWatchRegions, planSuggestions, type AvailabilityDraft } from './tmdb'
 import type { MovieDraft } from './tmdb-client'
-import type { TmdbRegion } from './tmdb'
+import type { MainCastMember, TmdbRegion } from './tmdb'
 
 export type FilmsEnv = {
   SUPABASE_URL: string
@@ -33,6 +33,7 @@ type MovieWrite = {
   trailer_url: string | null
   tmdb_vote_average: number | null
   director: string | null
+  main_cast?: MainCastMember[]
   imdb_rating?: number
   rt_score?: number
   watch_providers?: Record<string, TmdbRegion>
@@ -61,6 +62,7 @@ export async function upsertMovie(
     trailer_url: draft.trailer_url,
     tmdb_vote_average: draft.tmdb_vote_average,
     director: draft.director,
+    main_cast: draft.main_cast,
     watch_providers: draft.watch_providers,
   }
   if (ratings.imdb_rating != null) row.imdb_rating = ratings.imdb_rating
@@ -176,6 +178,41 @@ export async function findMovieByTmdbId(env: FilmsEnv, tmdbId: number): Promise<
     { method: 'GET' },
   )
   return rows[0] ?? null
+}
+
+export type MovieCastRow = {
+  id: string
+  tmdb_id: number
+  title: string
+}
+
+export async function listMoviesMissingCast(env: FilmsEnv, limit = 12): Promise<MovieCastRow[]> {
+  const rows = await rest<Array<{ id: string; tmdb_id: number | null; title: string }>>(
+    env,
+    `films_movies?select=id,tmdb_id,title&tmdb_id=not.is.null&main_cast=is.null&order=created_at.asc&limit=${limit}`,
+    { method: 'GET' },
+  )
+  return rows
+    .filter((row): row is typeof row & { tmdb_id: number } => typeof row.tmdb_id === 'number')
+    .map((row) => ({ id: row.id, tmdb_id: row.tmdb_id, title: row.title }))
+}
+
+export async function countCastCoverage(env: FilmsEnv): Promise<{ total: number; with_cast: number; missing: number }> {
+  const rows = await rest<Array<{ main_cast: unknown | null }>>(
+    env,
+    'films_movies?select=main_cast&tmdb_id=not.is.null&limit=500',
+    { method: 'GET' },
+  )
+  const withCast = rows.filter((row) => row.main_cast != null).length
+  return { total: rows.length, with_cast: withCast, missing: rows.length - withCast }
+}
+
+export async function saveMainCast(env: FilmsEnv, id: string, main_cast: MainCastMember[]): Promise<void> {
+  await rest(env, `films_movies?id=eq.${id}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ main_cast }),
+  })
 }
 
 export async function saveWatchProviders(
