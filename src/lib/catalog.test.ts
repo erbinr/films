@@ -24,6 +24,7 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   rt_score: patch.rt_score ?? null,
   tmdb_vote_average: patch.tmdb_vote_average ?? null,
   director: 'Denis Villeneuve',
+  main_cast: null,
   created_at: patch.created_at ?? '2026-01-01T00:00:00Z',
   availability: patch.availability ?? [],
 })

@@ -26,6 +26,7 @@ const movie = (patch: Partial<MovieDetails> & { id: string }): MovieDetails => (
   rt_score: 80,
   tmdb_vote_average: 7,
   director: null,
+  main_cast: null,
   created_at: null,
   availability: offer('PT'),
   ...patch,

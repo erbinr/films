@@ -1,4 +1,5 @@
 import { demoCatalog } from '@/data/demo'
+import { asMainCast } from '@/lib/cast'
 import { asNumber } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
 import type {
@@ -278,6 +279,7 @@ function mapMovie(row: MovieRow): MovieDetails {
     tmdb_vote_average: asNumber(movie.tmdb_vote_average),
     rt_score: movie.rt_score == null ? null : Number(movie.rt_score),
     genres: movie.genres ?? [],
+    main_cast: asMainCast(movie.main_cast),
     created_at: typeof movie.created_at === 'string' ? movie.created_at : null,
     availability,
   }

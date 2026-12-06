@@ -51,6 +51,14 @@ const movies: MovieDetails[] = [
     rt_score: 92,
     tmdb_vote_average: 8.1,
     director: 'Denis Villeneuve',
+    main_cast: [
+      { tmdb_id: 1190668, name: 'Timothée Chalamet', character: 'Paul Atreides', profile_url: 'https://image.tmdb.org/t/p/w185/BE2sdjpgsa2rNTFa66f7vrovIA.jpg', order: 0 },
+      { tmdb_id: 1192628, name: 'Zendaya', character: 'Chani', profile_url: 'https://image.tmdb.org/t/p/w185/3WdOloHpjtXI9o4WGZc6GeErk0N.jpg', order: 1 },
+      { tmdb_id: 16866, name: 'Rebecca Ferguson', character: 'Lady Jessica', profile_url: 'https://image.tmdb.org/t/p/w185/lJloTOheuLDipOR2tYzxog7QeWD.jpg', order: 2 },
+      { tmdb_id: 11701, name: 'Josh Brolin', character: 'Gurney Halleck', profile_url: 'https://image.tmdb.org/t/p/w185/sL0wprlCJBmuorKfx1i0JsMnsHl.jpg', order: 3 },
+      { tmdb_id: 117642, name: 'Austin Butler', character: 'Feyd-Rautha', profile_url: 'https://image.tmdb.org/t/p/w185/os69oGCOvqcvHhOJ4s6oYjQBJMI.jpg', order: 4 },
+      { tmdb_id: 1190667, name: 'Florence Pugh', character: 'Princess Irulan', profile_url: 'https://image.tmdb.org/t/p/w185/7eLIuXjWPJg5s2ScQH6ZXZ5yxTJ.jpg', order: 5 },
+    ],
     availability: [
       offer('prime', 'subscription', null, 'https://www.justwatch.com/pt/filme/dune-part-two'),
     ],
@@ -180,14 +188,15 @@ export function demoCatalog(): Pick<CatalogSnapshot, 'movies' | 'suggestions'> {
 
 function movie(
   id: string,
-  fields: Omit<MovieDetails, 'id' | 'availability' | 'original_language' | 'title_es' | 'title_en' | 'created_at'> &
-    Partial<Pick<MovieDetails, 'original_language' | 'title_es' | 'title_en' | 'created_at'>> & { availability: Availability[] },
+  fields: Omit<MovieDetails, 'id' | 'availability' | 'original_language' | 'title_es' | 'title_en' | 'created_at' | 'main_cast'> &
+    Partial<Pick<MovieDetails, 'original_language' | 'title_es' | 'title_en' | 'created_at' | 'main_cast'>> & { availability: Availability[] },
 ): MovieDetails {
   return {
     original_language: 'en',
     title_es: null,
     title_en: fields.title ?? null,
     created_at: '2026-03-01T00:00:00Z',
+    main_cast: null,
     ...fields,
     id,
     availability: fields.availability.map((row) => ({ ...row, movie_id: id })),
