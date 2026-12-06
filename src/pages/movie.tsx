@@ -15,6 +15,7 @@ import { formatEuro, formatRuntime } from '@/lib/format'
 import { mixtapeFor } from '@/lib/mixtape'
 import { TYPE_LABEL, providerLabel } from '@/lib/providers'
 import { MovieCard } from '@/components/movie-card'
+import { MovieCast } from '@/components/movie-cast'
 
 export function MoviePage() {
   const { id } = useParams()
@@ -65,6 +66,7 @@ export function MoviePage() {
               <span>/10</span>
             </p>
           )}
+          <MovieCast members={movie.main_cast ?? []} />
           <section className="mt-8">
             <h2 className="font-serif text-2xl">Dónde verla</h2>
             {offers.length === 0 ? (
