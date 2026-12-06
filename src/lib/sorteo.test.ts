@@ -22,6 +22,7 @@ const movie = (patch: Partial<MovieDetails> & { id: string }): MovieDetails => (
   rt_score: 80,
   tmdb_vote_average: 7,
   director: 'Alguien',
+  main_cast: null,
   created_at: '2026-01-01T00:00:00Z',
   availability: patch.availability ?? [],
   ...patch,
