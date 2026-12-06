@@ -40,7 +40,7 @@ const offer = (provider: string, type: Availability['type'] = 'subscription'): A
 
 const answers = (patch: Partial<SorteoAnswers> = {}): SorteoAnswers => ({
   count: 2,
-  mood: 'any',
+  moods: [],
   duration: 'any',
   where: 'any',
   excludeWatched: true,
@@ -81,8 +81,15 @@ describe('sorteoPool', () => {
   })
 
   it('filtra por ánimo, duración y catálogo', () => {
-    const pool = sorteoPool(rows, [], answers({ mood: 'scifi', duration: 'under2h30', where: 'appletv_plus' }))
+    const pool = sorteoPool(rows, [], answers({ moods: ['scifi'], duration: 'under2h30', where: 'appletv_plus' }))
     expect(pool.map((item) => item.id)).toEqual(['scifi'])
+  })
+
+  it('acepta varios géneros con lógica OR y, si no hay ninguno, cualquiera', () => {
+    const mixed = sorteoPool(rows, [], answers({ moods: ['drama', 'comedy'] }))
+    expect(mixed.map((item) => item.id).sort()).toEqual(['drama', 'long'])
+    const any = sorteoPool(rows, [], answers({ moods: [] }))
+    expect(any.map((item) => item.id).sort()).toEqual(['drama', 'long', 'rent', 'scifi'])
   })
 
   it('excluye vistas cuando se pide', () => {
@@ -102,7 +109,7 @@ describe('pickSorteo', () => {
   const first = () => 0
 
   it('elige al azar sin repetir y respeta el cupo', () => {
-    const result = pickSorteo(rows, [], answers({ count: 2, mood: 'drama', where: 'netflix' }), first)
+    const result = pickSorteo(rows, [], answers({ count: 2, moods: ['drama'], where: 'netflix' }), first)
     expect(result.picks.map((item) => item.id).sort()).toEqual(['a', 'b'])
     expect(result.relaxed).toEqual([])
   })
@@ -111,7 +118,7 @@ describe('pickSorteo', () => {
     const result = pickSorteo(
       rows,
       [],
-      answers({ count: 3, mood: 'comedy', duration: 'under2h', where: 'netflix' }),
+      answers({ count: 3, moods: ['comedy'], duration: 'under2h', where: 'netflix' }),
       first,
     )
     expect(result.relaxed).toEqual(['duration', 'mood', 'where'])
@@ -124,7 +131,7 @@ describe('pickSorteo', () => {
 
   it('no incluye terror ni al relajar', () => {
     const mixed = [...rows, movie({ id: 'horror', genres: ['Terror'], runtime: 80, availability: [offer('netflix')] })]
-    const result = pickSorteo(mixed, [], answers({ count: 4, mood: 'action' }), first)
+    const result = pickSorteo(mixed, [], answers({ count: 4, moods: ['action'] }), first)
     expect(result.picks.some((item) => item.id === 'horror')).toBe(false)
   })
 })

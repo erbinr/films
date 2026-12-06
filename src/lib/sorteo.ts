@@ -1,13 +1,13 @@
 import type { MovieDetails, UserStatus, WatchStatus } from '@/lib/types'
 
 export type SorteoCount = 1 | 2 | 3 | 4
-export type SorteoMood = 'any' | 'scifi' | 'drama' | 'comedy' | 'action'
+export type SorteoMood = 'scifi' | 'drama' | 'comedy' | 'action'
 export type SorteoDuration = 'any' | 'under2h' | 'under2h30'
 export type SorteoWhere = 'any' | 'netflix' | 'prime' | 'appletv_plus' | 'appletv_store'
 
 export type SorteoAnswers = {
   count: SorteoCount
-  mood: SorteoMood
+  moods: SorteoMood[]
   duration: SorteoDuration
   where: SorteoWhere
   excludeWatched: boolean
@@ -39,7 +39,7 @@ export const SORTEO_RELAX_NOTES: Record<SorteoRelaxation, string> = {
 
 export const defaultSorteoAnswers: SorteoAnswers = {
   count: 1,
-  mood: 'any',
+  moods: [],
   duration: 'any',
   where: 'any',
   excludeWatched: true,
@@ -61,10 +61,12 @@ function statusOf(movie: MovieDetails, statuses: UserStatus[]): WatchStatus | un
   return statuses.find((row) => row.movie_id === movie.id)?.status
 }
 
-function matchesMood(movie: MovieDetails, mood: SorteoMood): boolean {
-  if (mood === 'any') return true
-  const pattern = MOOD_MATCH[mood]
-  return movie.genres.some((genre) => pattern.test(foldGenre(genre)))
+function matchesMood(movie: MovieDetails, moods: readonly SorteoMood[]): boolean {
+  if (moods.length === 0) return true
+  return moods.some((mood) => {
+    const pattern = MOOD_MATCH[mood]
+    return movie.genres.some((genre) => pattern.test(foldGenre(genre)))
+  })
 }
 
 function matchesDuration(movie: MovieDetails, duration: SorteoDuration): boolean {
@@ -94,7 +96,7 @@ export function sorteoPool(
     const status = statusOf(movie, statuses)
     if (status === 'not_interested') return false
     if (answers.excludeWatched && !skip.has('watched') && status === 'watched') return false
-    if (!skip.has('mood') && !matchesMood(movie, answers.mood)) return false
+    if (!skip.has('mood') && !matchesMood(movie, answers.moods)) return false
     if (!skip.has('duration') && !matchesDuration(movie, answers.duration)) return false
     if (!skip.has('where') && !matchesWhere(movie, answers.where)) return false
     return true
@@ -128,7 +130,7 @@ export function pickSorteo(
   for (const step of RELAX_ORDER) {
     if (pool.length >= answers.count) break
     if (step === 'duration' && answers.duration === 'any') continue
-    if (step === 'mood' && answers.mood === 'any') continue
+    if (step === 'mood' && answers.moods.length === 0) continue
     if (step === 'where' && answers.where === 'any') continue
     if (step === 'watched' && !answers.excludeWatched) continue
     relaxed.push(step)

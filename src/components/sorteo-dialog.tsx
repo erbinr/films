@@ -11,7 +11,6 @@ import {
   type SorteoAnswers,
   type SorteoCount,
   type SorteoDuration,
-  type SorteoMood,
   type SorteoResult,
   type SorteoWhere,
 } from '@/lib/sorteo'
@@ -118,21 +117,30 @@ function SorteoForm({
         ))}
       </ChoiceRow>
       <ChoiceRow label="¿Qué te apetece?">
-        <Choice pressed={answers.mood === 'any'} onClick={() => onChange({ ...answers, mood: 'any' as SorteoMood })}>
+        <Choice pressed={answers.moods.length === 0} onClick={() => onChange({ ...answers, moods: [] })}>
           Cualquiera
         </Choice>
-        <Choice pressed={answers.mood === 'scifi'} onClick={() => onChange({ ...answers, mood: 'scifi' })}>
-          Ciencia ficción y aventura
-        </Choice>
-        <Choice pressed={answers.mood === 'drama'} onClick={() => onChange({ ...answers, mood: 'drama' })}>
-          Drama
-        </Choice>
-        <Choice pressed={answers.mood === 'comedy'} onClick={() => onChange({ ...answers, mood: 'comedy' })}>
-          Comedia
-        </Choice>
-        <Choice pressed={answers.mood === 'action'} onClick={() => onChange({ ...answers, mood: 'action' })}>
-          Acción
-        </Choice>
+        {([
+          ['scifi', 'Ciencia ficción y aventura'],
+          ['drama', 'Drama'],
+          ['comedy', 'Comedia'],
+          ['action', 'Acción'],
+        ] as const).map(([mood, label]) => (
+          <Choice
+            key={mood}
+            pressed={answers.moods.includes(mood)}
+            onClick={() =>
+              onChange({
+                ...answers,
+                moods: answers.moods.includes(mood)
+                  ? answers.moods.filter((item) => item !== mood)
+                  : [...answers.moods, mood],
+              })
+            }
+          >
+            {label}
+          </Choice>
+        ))}
       </ChoiceRow>
       <ChoiceRow label="Duración máxima">
         <Choice pressed={answers.duration === 'any'} onClick={() => onChange({ ...answers, duration: 'any' as SorteoDuration })}>
