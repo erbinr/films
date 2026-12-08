@@ -109,7 +109,7 @@ export CLOUDFLARE_API_TOKEN=...
 npx wrangler deploy
 ```
 
-Eso publica el Worker `films` con los estáticos de `dist/`, fallback de SPA (`assets.not_found_handling = single-page-application`) y las rutas `/api/*` entrando primero al Worker. El cron de los lunes a las 06:00 UTC refresca fichas TMDB. Cada 10 minutos hay otra pasada del cartel de Forum Madeira: una tanda, o nada si ya está fresco.
+Eso publica el Worker `films` con los estáticos de `dist/`, fallback de SPA (`assets.not_found_handling = single-page-application`) y las rutas `/api/*` entrando primero al Worker. Hay un único cron, cada 10 minutos, y un despachador interno (`worker/dispatch.ts`) que decide qué toca: cartel de Forum Madeira, notificaciones diarias, refresco semanal de fichas TMDB y purga mensual del registro `films_job_runs`. Ver «Despachador de tareas» más abajo.
 
 `npm run deploy` hace el build y luego `wrangler deploy`.
 
@@ -170,7 +170,7 @@ curl -sS -X POST https://films.erbinr.com/api/admin/cinema/refresh \
   -H "Authorization: Bearer $INGEST_TOKEN"
 ```
 
-El cron de los lunes 06:00 UTC ejecuta ese refresh de fichas con 7 días. Como máximo 200 películas por pasada. El cartel del cine va en el cron de cada 10 minutos.
+El despachador ejecuta ese refresh a partir del lunes 06:00 UTC, una vez por semana ISO y por tandas de 3 fichas (fichas con más de 6 días). `POST /api/admin/refresh` sigue disponible a mano, con hasta 200 películas. El cartel del cine va en cada tick del cron de 10 minutos.
 
 La respuesta es un resumen por película: `status` (`upserted` o `error`), `tmdb_id`, `movie_id`, título, disponibilidad y, si aplica, la sugerencia.
 
@@ -181,3 +181,22 @@ La respuesta es un resumen por película: `status` (`upserted` o `error`), `tmdb
 - Sacar el read token de TMDB y la service role de Supabase.
 - `npx wrangler deploy` con `CLOUDFLARE_API_TOKEN`, y después los tres `wrangler secret put`.
 - Elegir un `INGEST_TOKEN` y lanzar el `curl` de ingest (ajusta `mark_as_suggestion_for`).
+
+## Despachador de tareas
+
+Un solo cron `*/10 * * * *`. En cada tick, `worker/dispatch.ts` decide qué toca con la lógica pura de `worker/scheduler.ts` y lo anota en `films_job_runs` (migración `films_0010_job_runs.sql`, solo `service_role`).
+
+| Trabajo | Cuándo toca | Periodo (`period_key`) |
+| --- | --- | --- |
+| `cinema` | cada tick, con su propia lógica de frescura; solo se anota si hizo trabajo o falló | minuto UTC |
+| `daily` (notificaciones + relleno de reparto) | desde las 18:00 UTC; solo recupera dentro del mismo día | `2026-12-08` |
+| `weekly_refresh` | desde el lunes 06:00 UTC; se recupera hasta el domingo | `2026-W50` |
+| `purge` | día 1 a partir de las 03:00 UTC; borra registros de más de 3 meses | `2026-12` |
+
+- Un trabajo se da por hecho cuando existe una fila `ok` de su periodo (índice único parcial: solo una por trabajo y periodo).
+- Cerrojo: una fila `running` por trabajo (índice único parcial). Caduca a los 15 minutos y cuenta como intento fallido.
+- Reintentos: espera de 20 minutos tras un error y máximo 3 intentos por periodo.
+- Como mucho un trabajo pesado por tick; si toca uno, el cinema espera al siguiente tick (el plan Free corta a 50 subrequests por invocación).
+- El refresco semanal va por tandas: cada tanda queda `partial`, separadas al menos 15 minutos, hasta que no quede nada caducado y entonces `ok`.
+- Domingo (cartel NOS), viernes y sábado (sugerencias) se deciden por el día del periodo, no por la hora a la que corra el tick.
+- `GET /api/admin/jobs?limit=50` (con `Authorization: Bearer INGEST_TOKEN`) devuelve las últimas ejecuciones.

@@ -94,8 +94,9 @@ export async function ingestMovies(env: FilmsEnv & { TMDB_READ_TOKEN: string; OM
 export async function refreshStale(
   env: FilmsEnv & { TMDB_READ_TOKEN: string; OMDB_API_KEY?: string },
   olderThanDays: number,
+  limit?: number,
 ): Promise<MovieResult[]> {
-  const stale = await listStaleMovies(env, olderThanDays)
+  const stale = await listStaleMovies(env, olderThanDays, limit)
   const body: IngestBody = {
     movies: stale.map((movie) => ({
       title: movie.title,
