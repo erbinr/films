@@ -96,10 +96,10 @@ export async function dispatchAvailabilityNotifications(env: FilmsEnv & PushEnv)
   return { sent }
 }
 
-export async function dispatchCinemaWeek(env: FilmsEnv & PushEnv): Promise<{ sent: number }> {
+export async function dispatchCinemaWeek(env: FilmsEnv & PushEnv, day: string = lisbonToday()): Promise<{ sent: number }> {
   if (!vapidReady(env)) return { sent: 0 }
   const programme = await readCinemaPublic(env)
-  const today = lisbonToday()
+  const today = day
   const weekStart = mondayOnOrBefore(today)
   const weekEnd = shiftDate(weekStart, 6)
   const premieres = programme.films.filter((film) => {
@@ -142,9 +142,9 @@ export async function dispatchCinemaWeek(env: FilmsEnv & PushEnv): Promise<{ sen
   return { sent }
 }
 
-export async function dispatchDailyPicks(env: FilmsEnv & PushEnv): Promise<{ sent: number }> {
+export async function dispatchDailyPicks(env: FilmsEnv & PushEnv, day: string = lisbonToday()): Promise<{ sent: number }> {
   if (!vapidReady(env)) return { sent: 0 }
-  const today = lisbonToday()
+  const today = day
   const suggestions = await rest<{ movie_id: string; position: number; reason: string }[]>(
     env,
     `films_daily_suggestions?select=movie_id,position,reason&date=eq.${today}&order=position.asc`,

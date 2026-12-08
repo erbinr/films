@@ -2,8 +2,10 @@ import { tokenMatches, readBearer } from './auth'
 import { advanceCinema, readCinemaPublic } from './cinema'
 import { addCatalogMovie, RateLimitError, searchCatalogExternal } from './catalog-add'
 import { backfillMainCast } from './cast-backfill'
+import { runScheduled } from './dispatch'
+import { lastRuns } from './job-runs'
 import { ingestMovies, refreshStale } from './ingest'
-import { dispatchAvailabilityNotifications, dispatchCinemaWeek, dispatchDailyPicks, sendTestNotification } from './notify'
+import { sendTestNotification } from './notify'
 import { normalizeRegionCode, syncRegion } from './region'
 import { loadUserSignals } from './signals'
 import { parseIngestBody, parseRefreshDays } from './tmdb'
@@ -45,38 +47,19 @@ export default {
     if (url.pathname === '/api/admin/ingest') return handleIngest(request, env)
     if (url.pathname === '/api/admin/refresh') return handleRefresh(request, env)
     if (url.pathname === '/api/admin/user-signals') return handleSignals(request, env)
+    if (url.pathname === '/api/admin/jobs' && request.method === 'GET') return handleJobs(request, env)
     if (url.pathname === '/api/admin/cinema' && request.method === 'GET') return handleCinemaAdmin(request, env)
     if (url.pathname === '/api/admin/cinema/refresh') return handleCinemaRefresh(request, env)
     return json({ error: 'No existe.' }, 404)
   },
 
-  async scheduled(controller, env, ctx): Promise<void> {
-    if (controller.cron === '*/10 * * * *') {
-      ctx.waitUntil(runCinema(env))
-      return
-    }
-    if (controller.cron === '0 18 * * *') {
-      ctx.waitUntil(runDailyNotifications(env).then(() => runCastBackfill(env)))
-      return
-    }
-    if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) {
-      console.error(JSON.stringify({ message: 'weekly refresh skipped', error: 'missing secrets' }))
-      return
-    }
+  // Un solo cron cada 10 minutos. El despachador decide qué toca (ver dispatch.ts y scheduler.ts);
+  // no mira controller.cron, así que da igual qué disparador antiguo siga activo.
+  async scheduled(_controller, env, ctx): Promise<void> {
     ctx.waitUntil(
-      refreshStale(env, 7)
-        .then((results) => {
-          const failed = results.filter((item) => item.status === 'error').length
-          console.log(JSON.stringify({ message: 'weekly refresh', checked: results.length, failed }))
-        })
-        .catch((error: unknown) => {
-          console.error(
-            JSON.stringify({
-              message: 'weekly refresh failed',
-              error: error instanceof Error ? error.message : 'unknown',
-            }),
-          )
-        }),
+      runScheduled(env).catch((error: unknown) => {
+        console.error(JSON.stringify({ message: 'dispatcher failed', error: error instanceof Error ? error.message : 'unknown' }))
+      }),
     )
   },
 } satisfies ExportedHandler<SecretEnv>
@@ -150,6 +133,18 @@ async function runCinema(env: SecretEnv): Promise<void> {
   }
 }
 
+async function handleJobs(request: Request, env: SecretEnv): Promise<Response> {
+  const auth = await authorize(request, env)
+  if (auth) return auth
+  const limit = Number(new URL(request.url).searchParams.get('limit') ?? 50)
+  try {
+    return json({ runs: await lastRuns(env, limit) })
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'jobs read failed', error: error instanceof Error ? error.message : 'unknown' }))
+    return json({ error: 'No se pudo leer el registro de tareas.' }, 502)
+  }
+}
+
 async function handleSignals(request: Request, env: SecretEnv): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'Usa GET.' }, 405)
   const auth = await authorize(request, env)
@@ -189,16 +184,6 @@ async function handleCastBackfill(_request: Request, env: SecretEnv, _ctx: Execu
   if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: 'Faltan secretos del Worker.' }, 503)
   const result = await backfillMainCast(env)
   return json({ ok: result.failed === 0, ...result })
-}
-
-async function runCastBackfill(env: SecretEnv): Promise<void> {
-  if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) return
-  try {
-    const result = await backfillMainCast(env)
-    console.log(JSON.stringify({ message: 'cast backfill', filled: result.filled, failed: result.failed, remaining: result.remaining, with_cast: result.with_cast, total: result.total }))
-  } catch (error) {
-    console.error(JSON.stringify({ message: 'cast backfill failed', error: error instanceof Error ? error.message : 'unknown' }))
-  }
 }
 
 async function handleGeo(request: Request): Promise<Response> {
@@ -271,22 +256,6 @@ async function handleNotificationTest(request: Request, env: SecretEnv): Promise
   } catch (error) {
     const message = error instanceof Error ? error.message : 'No se pudo enviar el aviso de prueba.'
     return json({ error: message }, 400)
-  }
-}
-
-async function runDailyNotifications(env: SecretEnv): Promise<void> {
-  const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Lisbon', weekday: 'short' }).format(new Date())
-  await runLogged('availability notifications', () => dispatchAvailabilityNotifications(env))
-  if (weekday === 'Sun') await runLogged('cinema week notifications', () => dispatchCinemaWeek(env))
-  if (weekday === 'Fri' || weekday === 'Sat') await runLogged('daily pick notifications', () => dispatchDailyPicks(env))
-}
-
-async function runLogged(label: string, work: () => Promise<{ sent: number }>): Promise<void> {
-  try {
-    const result = await work()
-    console.log(JSON.stringify({ message: label, ...result }))
-  } catch (error) {
-    console.error(JSON.stringify({ message: `${label} failed`, error: error instanceof Error ? error.message : 'unknown' }))
   }
 }
 
