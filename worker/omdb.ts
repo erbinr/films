@@ -3,6 +3,7 @@ export type OmdbLookup = { imdbId: string } | { title: string; year: number | nu
 export type OmdbScores = {
   imdb: number | null
   rt: number | null
+  metascore: number | null
   imdb_id: string | null
 }
 
@@ -33,16 +34,19 @@ export function parseOmdbBody(body: {
   Response?: string
   imdbID?: string
   imdbRating?: string
+  Metascore?: string
   Ratings?: { Source?: string; Value?: string }[]
 }): OmdbScores {
-  if (body.Response === 'False') return { imdb: null, rt: null, imdb_id: null }
+  if (body.Response === 'False') return { imdb: null, rt: null, metascore: null, imdb_id: null }
   const tomatoes = body.Ratings?.find((item) => item.Source === 'Rotten Tomatoes')?.Value
   const rtRaw = tomatoes ? Number(String(tomatoes).replace('%', '')) : NaN
   const imdbScore = body.imdbRating && body.imdbRating !== 'N/A' ? Number(body.imdbRating) : NaN
+  const metaRaw = body.Metascore && body.Metascore !== 'N/A' ? Number(body.Metascore) : NaN
   const imdbId = typeof body.imdbID === 'string' && /^tt\d{7,}$/.test(body.imdbID) ? body.imdbID : null
   return {
     imdb: Number.isFinite(imdbScore) && imdbScore >= 0 && imdbScore <= 10 ? Math.round(imdbScore * 10) / 10 : null,
     rt: Number.isInteger(rtRaw) && rtRaw >= 0 && rtRaw <= 100 ? rtRaw : null,
+    metascore: Number.isInteger(metaRaw) && metaRaw >= 0 && metaRaw <= 100 ? metaRaw : null,
     imdb_id: imdbId,
   }
 }

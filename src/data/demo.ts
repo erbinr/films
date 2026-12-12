@@ -15,6 +15,7 @@ const movies: MovieDetails[] = [
     title_pt: 'Projeto Hail Mary',
     title_en: 'Project Hail Mary',
     year: 2026,
+    country_code: 'US',
     genres: ['Ciencia ficción', 'Aventura'],
     runtime: 157,
     overview:
@@ -24,6 +25,7 @@ const movies: MovieDetails[] = [
     trailer_url: 'https://www.youtube.com/watch?v=m08TxIsFTRI',
     imdb_rating: 8.2,
     rt_score: 95,
+    metascore: null,
     tmdb_vote_average: 8.2,
     director: 'Phil Lord, Christopher Miller',
     availability: [
@@ -40,6 +42,7 @@ const movies: MovieDetails[] = [
     title_pt: 'Duna: Parte Dois',
     title_en: 'Dune: Part Two',
     year: 2024,
+    country_code: 'US',
     genres: ['Ciencia ficción', 'Aventura'],
     runtime: 167,
     overview:
@@ -49,6 +52,7 @@ const movies: MovieDetails[] = [
     trailer_url: 'https://www.youtube.com/watch?v=Way9Dexny3w',
     imdb_rating: 8.4,
     rt_score: 92,
+    metascore: null,
     tmdb_vote_average: 8.1,
     director: 'Denis Villeneuve',
     main_cast: [
@@ -70,6 +74,7 @@ const movies: MovieDetails[] = [
     original_title: 'I Swear',
     title_pt: null,
     year: 2025,
+    country_code: 'GB',
     genres: ['Drama', 'Historia'],
     runtime: 121,
     overview:
@@ -79,6 +84,7 @@ const movies: MovieDetails[] = [
     trailer_url: 'https://www.youtube.com/watch?v=10ynpduiRpM',
     imdb_rating: 8.3,
     rt_score: 96,
+    metascore: null,
     tmdb_vote_average: null,
     director: 'Kirk Jones',
     availability: [offer('netflix', 'subscription', null, 'https://www.netflix.com/title/82681782')],
@@ -90,6 +96,7 @@ const movies: MovieDetails[] = [
     original_title: 'F1',
     title_pt: null,
     year: 2025,
+    country_code: 'US',
     genres: ['Acción', 'Drama'],
     runtime: 156,
     overview:
@@ -99,6 +106,7 @@ const movies: MovieDetails[] = [
     trailer_url: 'https://www.youtube.com/watch?v=CT2_P2DZBR0',
     imdb_rating: 7.6,
     rt_score: 82,
+    metascore: null,
     tmdb_vote_average: null,
     director: 'Joseph Kosinski',
     availability: [
@@ -117,6 +125,7 @@ const movies: MovieDetails[] = [
     original_title: 'Wake Up Dead Man: A Knives Out Mystery',
     title_pt: 'Acorda, Defunto: Um Mistério Knives Out',
     year: 2025,
+    country_code: 'US',
     genres: ['Suspense', 'Misterio', 'Comedia'],
     runtime: 145,
     overview:
@@ -126,6 +135,7 @@ const movies: MovieDetails[] = [
     trailer_url: 'https://www.youtube.com/watch?v=0hc8yz5-d5Y',
     imdb_rating: 7.3,
     rt_score: 92,
+    metascore: null,
     tmdb_vote_average: null,
     director: 'Rian Johnson',
     availability: [
@@ -144,6 +154,7 @@ const movies: MovieDetails[] = [
     original_title: 'One Battle After Another',
     title_pt: 'Batalha Atrás de Batalha',
     year: 2025,
+    country_code: 'US',
     genres: ['Suspense', 'Crimen', 'Comedia'],
     runtime: 162,
     overview:
@@ -153,6 +164,7 @@ const movies: MovieDetails[] = [
     trailer_url: 'https://www.youtube.com/watch?v=hg8AGTyYMBA',
     imdb_rating: 7.6,
     rt_score: 94,
+    metascore: null,
     tmdb_vote_average: null,
     director: 'Paul Thomas Anderson',
     availability: [

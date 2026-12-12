@@ -4,8 +4,8 @@ export async function fetchOmdbScores(
   apiKey: string | undefined,
   movie: { imdb_id: string | null; title: string; original_title: string | null; year: number | null },
 ): Promise<OmdbScores> {
-  if (!apiKey) return { imdb: null, rt: null, imdb_id: movie.imdb_id }
-  let last: OmdbScores = { imdb: null, rt: null, imdb_id: movie.imdb_id }
+  if (!apiKey) return { imdb: null, rt: null, metascore: null, imdb_id: movie.imdb_id }
+  let last: OmdbScores = { imdb: null, rt: null, metascore: null, imdb_id: movie.imdb_id }
   for (const lookup of omdbLookups(movie)) {
     const url = new URL('https://www.omdbapi.com/')
     url.searchParams.set('apikey', apiKey)

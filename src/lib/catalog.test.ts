@@ -14,6 +14,7 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   title_pt: patch.title_pt ?? null,
   title_en: patch.title_en ?? null,
   year: patch.year ?? 2024,
+  country_code: patch.country_code ?? null,
   genres: patch.genres ?? ['Ciencia ficción'],
   runtime: patch.runtime === undefined ? 100 : patch.runtime,
   overview: null,
@@ -22,6 +23,7 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   trailer_url: null,
   imdb_rating: patch.imdb_rating ?? null,
   rt_score: patch.rt_score ?? null,
+  metascore: patch.metascore ?? null,
   tmdb_vote_average: patch.tmdb_vote_average ?? null,
   director: 'Denis Villeneuve',
   main_cast: patch.main_cast ?? null,
@@ -43,10 +45,21 @@ describe('visibleRatings', () => {
     expect(visibleRatings({ imdb_rating: 8.2, rt_score: 95, tmdb_vote_average: 7 })).toEqual({
       imdb: 8.2,
       rt: 95,
+      metascore: null,
       tmdb: null,
     })
     expect(visibleRatings({ imdb_rating: null, rt_score: null, tmdb_vote_average: 7.4 }).tmdb).toBe(7.4)
     expect(visibleRatings({ imdb_rating: null, rt_score: null, tmdb_vote_average: 0 }).tmdb).toBeNull()
+  })
+
+  it('usa Metacritic antes que TMDB cuando faltan IMDb y RT', () => {
+    expect(visibleRatings({ imdb_rating: null, rt_score: null, metascore: 71, tmdb_vote_average: 7.4 })).toEqual({
+      imdb: null,
+      rt: null,
+      metascore: 71,
+      tmdb: null,
+    })
+    expect(visibleRatings({ imdb_rating: 7.9, rt_score: null, metascore: 71, tmdb_vote_average: 7.4 }).metascore).toBeNull()
   })
 })
 

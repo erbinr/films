@@ -207,6 +207,7 @@ La base es el proyecto Supabase compartido «bucky». Reglas para cada migració
 - `films_user_status` sigue siendo el estado actual. Solo se apunta un visionado si al marcar «Vista» queda activa la casilla «La vi hoy» (u otro día). Cambiar la nota no cuenta. Desde Cine, «La vi en el cine» apunta una ida al cine y añade la película al catálogo si aún no está.
 - En `films_wrapped` el hogar es la unión sin duplicados: misma película y mismo día cuentan una vez, también en minutos. Una ida al cine es un día y un cine distintos.
 - `20261212203000_films_0014_rating_half_points.sql`: la nota personal pasa de entero a `numeric(3,1)` en pasos de 0,5 (1 a 10). Las notas existentes no cambian. Hay que aplicarla antes de publicar la 0.14.0: con la columna entera, guardar un 7,5 falla.
+- `20261212211500_films_0015_country_metascore.sql`: añade a `films_movies` el país de producción (`country_code`, ISO alfa-2) y el Metascore (`metascore`, 0-100). El Worker los rellena al ingestar y en el refresco semanal, así que las fichas antiguas se completan solas en unos días. Hay que aplicarla antes de publicar la 0.17.0: la app y el Worker ya piden esas columnas y sin ellas el catálogo no carga.
 - Sin conexión, los visionados se guardan en su propia cola (`watch-queue`) con un id generado en el cliente, así reenviarlos no los duplica.
 
 ## PWA y sin conexión

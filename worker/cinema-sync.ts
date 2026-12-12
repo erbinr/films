@@ -44,6 +44,8 @@ export type StoredMovie = {
   imdb_id: string | null
   imdb_rating: number | null
   rt_score: number | null
+  // Opcional: las entradas guardadas antes de 0.17.0 no lo traen.
+  metascore?: number | null
   country_code: string | null
   country_name: string | null
   ratings_source: 'catalog' | 'omdb' | 'imdb' | 'skipped' | null

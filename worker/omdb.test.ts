@@ -51,11 +51,17 @@ describe('parseOmdbBody', () => {
           { Source: 'Rotten Tomatoes', Value: '81%' },
         ],
       }),
-    ).toEqual({ imdb: 6.7, rt: 81, imdb_id: 'tt2321555' })
+    ).toEqual({ imdb: 6.7, rt: 81, metascore: null, imdb_id: 'tt2321555' })
+  })
+
+  it('lee el Metascore y descarta N/A o valores fuera de rango', () => {
+    expect(parseOmdbBody({ Response: 'True', imdbRating: 'N/A', Metascore: '74' }).metascore).toBe(74)
+    expect(parseOmdbBody({ Response: 'True', Metascore: 'N/A' }).metascore).toBeNull()
+    expect(parseOmdbBody({ Response: 'True', Metascore: '140' }).metascore).toBeNull()
   })
 
   it('devuelve vacío si OMDb no encuentra la película', () => {
-    expect(parseOmdbBody({ Response: 'False' })).toEqual({ imdb: null, rt: null, imdb_id: null })
+    expect(parseOmdbBody({ Response: 'False' })).toEqual({ imdb: null, rt: null, metascore: null, imdb_id: null })
   })
 })
 

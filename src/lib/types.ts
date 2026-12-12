@@ -22,6 +22,8 @@ export type Movie = {
   title_pt: string | null
   title_en: string | null
   year: number | null
+  // País de producción principal (ISO alfa-2).
+  country_code: string | null
   genres: string[]
   runtime: number | null
   overview: string | null
@@ -30,6 +32,7 @@ export type Movie = {
   trailer_url: string | null
   imdb_rating: number | null
   rt_score: number | null
+  metascore: number | null
   tmdb_vote_average: number | null
   director: string | null
   main_cast: CastMember[] | null
