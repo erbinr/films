@@ -13,6 +13,7 @@ import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { PageState } from '@/components/page-state'
 import { Poster } from '@/components/poster'
 import { PosterZoom } from '@/components/poster-zoom'
+import { Synopsis } from '@/components/synopsis'
 import { usePrefs } from '@/prefs/prefs-context'
 import { nativeWatchUrl } from '@/lib/deep-links'
 import { formatEuro, formatRating } from '@/lib/format'
@@ -93,7 +94,12 @@ export function MoviePage() {
           </div>
         ) : null}
         <Offers offers={offers} countryName={countryName} title={title} />
-        {movie.overview && <Synopsis text={movie.overview} />}
+        {movie.overview && (
+          <section className="mt-8">
+            <h2 className="sr-only">Sinopsis</h2>
+            <Synopsis text={movie.overview} />
+          </section>
+        )}
         <MovieCast members={movie.main_cast ?? []} />
         {mixtape.length > 0 && (
           <section className="mt-10">
@@ -171,23 +177,6 @@ function Offers({ offers, countryName, title }: { offers: Availability[]; countr
             </li>
           )}
         </ul>
-      )}
-    </section>
-  )
-}
-
-function Synopsis({ text }: { text: string }) {
-  const [expanded, setExpanded] = useState(false)
-  return (
-    <section className="mt-8">
-      <h2 className="sr-only">Sinopsis</h2>
-      <p lang="es" className={cn('text-[15px] leading-relaxed text-pretty text-[var(--pantalla)]/90', !expanded && 'line-clamp-4')}>
-        {text}
-      </p>
-      {text.length > 260 && (
-        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="mt-1 h-9 text-sm font-medium text-[var(--accent)]">
-          {expanded ? 'Menos' : 'Más'}
-        </button>
       )}
     </section>
   )

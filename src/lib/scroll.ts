@@ -1,7 +1,9 @@
 export type ScrollPoint = { x: number; y: number }
 export type NavigationKind = 'POP' | 'PUSH' | 'REPLACE'
 
-export function scrollActionFor(kind: NavigationKind): 'restore' | 'top' {
+// Reemplazar la URL sin cambiar de página (elegir un póster en Hoy, un filtro del catálogo) no mueve el scroll.
+export function scrollActionFor(kind: NavigationKind, samePage = false): 'restore' | 'top' | 'keep' {
+  if (kind === 'REPLACE' && samePage) return 'keep'
   return kind === 'POP' ? 'restore' : 'top'
 }
 

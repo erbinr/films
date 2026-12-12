@@ -11,6 +11,7 @@ import { PageState } from '@/components/page-state'
 import { Poster } from '@/components/poster'
 import { PosterReveal } from '@/components/poster-reveal'
 import { HoySkeleton } from '@/components/skeletons'
+import { Synopsis } from '@/components/synopsis'
 import { Button } from '@/components/ui/button'
 import { dayChipLabel, lisbonTime, nextSession, roomLine, sessionDays, versionLabel, type CinemaSession } from '@/lib/cinema'
 import { lisbonToday } from '@/lib/dates'
@@ -179,7 +180,7 @@ function CinemaFeature({ film, today, now, cinemaName }: { film: Film; today: st
         <ScoresLine movie={{ ...facts, ...scores, availability: [] }} />
       </HoyFeature>
       <TrailerCta url={movie?.trailer_url} title={title} href={known ? `/pelicula/${known.id}` : null} />
-      {synopsis && <Synopsis text={synopsis} />}
+      {synopsis && <Synopsis text={synopsis} lines={3} className="mt-3" />}
       <Sessions film={film} today={today} now={now} />
       {movie?.tmdb_id ? (
         <div className="mt-3">
@@ -261,21 +262,6 @@ function Sessions({ film, today, now }: { film: Film; today: string; now: string
         </a>
       </Button>
     </section>
-  )
-}
-
-function Synopsis({ text }: { text: string }) {
-  const [expanded, setExpanded] = useState(false)
-  return (
-    <button
-      type="button"
-      lang="es"
-      aria-expanded={expanded}
-      onClick={() => setExpanded((value) => !value)}
-      className={cn('mt-3 block w-full text-left text-sm leading-snug text-pretty text-[var(--pantalla)]/85', !expanded && 'line-clamp-3')}
-    >
-      {text}
-    </button>
   )
 }
 

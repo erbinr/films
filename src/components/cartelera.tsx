@@ -10,6 +10,7 @@ export type CarteleraItem = {
 }
 
 // Cartelera de Hoy: pósters de 72 px deslizables; la elegida se resalta con un borde ámbar.
+// Si caben todos, quedan centrados (márgenes automáticos en los extremos); si no, se deslizan.
 export function Cartelera({
   label,
   items,
@@ -40,7 +41,7 @@ export function Cartelera({
       ref={ref}
       role="tablist"
       aria-label={label}
-      className="-mx-3 mt-4 flex snap-x scroll-px-3 gap-2 overflow-x-auto px-3 pt-1 pb-2 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden"
+      className="-mx-3 mt-4 flex snap-x scroll-px-3 gap-2 overflow-x-auto px-3 pt-1 pb-2 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden [&>:first-child]:ml-auto [&>:last-child]:mr-auto"
     >
       {items.map((item) => {
         const on = item.id === selected
