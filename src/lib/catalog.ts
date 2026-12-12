@@ -1,3 +1,4 @@
+import { fold } from '@/lib/cast'
 import { displayTitles } from '@/lib/titles'
 import type { CatalogFilters, MovieDetails, Shelf, Suggestion } from '@/lib/types'
 
@@ -28,7 +29,7 @@ export function moviesOnShelf(
 }
 
 export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): MovieDetails[] {
-  const query = filters.q.trim().toLocaleLowerCase('es')
+  const query = fold(filters.q.trim())
   const matched = movies.filter((movie) => {
     if (query) {
       const haystack = [
@@ -42,8 +43,7 @@ export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): M
       ]
         .filter(Boolean)
         .join(' ')
-        .toLocaleLowerCase('es')
-      if (!haystack.includes(query)) return false
+      if (!fold(haystack).includes(query)) return false
     }
     if (filters.genre && !movie.genres.includes(filters.genre)) return false
     if (filters.provider && !movie.availability.some((row) => row.provider === filters.provider)) return false

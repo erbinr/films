@@ -1,154 +1,195 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Link, useParams } from 'react-router-dom'
+import { Share2Icon } from 'lucide-react'
 import { useCatalog } from '@/catalog/catalog-context'
+import { FactsLine, ScoresLine, WatchTag } from '@/components/data-line'
 import { GenreChips } from '@/components/genre-chips'
+import { TrailerCta } from '@/components/hoy-feature'
 import { MovieActions } from '@/components/movie-actions'
-import { MovieTitles, primaryTitle } from '@/components/movie-titles'
-import { Poster } from '@/components/poster'
-import { Ratings } from '@/components/ratings'
-import { TrailerDialog } from '@/components/trailer-dialog'
-import { PageState } from '@/components/page-state'
-import { usePrefs } from '@/prefs/prefs-context'
-import { youtubeId } from '@/lib/catalog'
-import { nativeWatchUrl } from '@/lib/deep-links'
-import { formatEuro, formatRuntime } from '@/lib/format'
-import { mixtapeFor } from '@/lib/mixtape'
-import { TYPE_LABEL, providerLabel } from '@/lib/providers'
 import { MovieCard } from '@/components/movie-card'
 import { MovieCast } from '@/components/movie-cast'
+import { MovieTitles, primaryTitle } from '@/components/movie-titles'
+import { PageState } from '@/components/page-state'
+import { Poster } from '@/components/poster'
+import { PosterZoom } from '@/components/poster-zoom'
+import { usePrefs } from '@/prefs/prefs-context'
+import { nativeWatchUrl } from '@/lib/deep-links'
+import { formatEuro, formatRating } from '@/lib/format'
 import { partnerStatusNote } from '@/lib/household'
+import { mixtapeFor } from '@/lib/mixtape'
+import { TYPE_LABEL, orderOffers, providerLabel } from '@/lib/providers'
+import type { Availability } from '@/lib/types'
+import { cn } from 'cn'
 
+// Ficha, en el orden en que se decide: portada y datos, tráiler, dónde verla, sinopsis y reparto.
 export function MoviePage() {
   const { id } = useParams()
   const catalog = useCatalog()
-  const { country, countryName, providerNames, household } = usePrefs()
-  const [open, setOpen] = useState(false)
+  const { country, countryName, household } = usePrefs()
   if (catalog.loading && catalog.movies.length === 0) return <PageState title="Buscando la ficha…" />
   const movie = id ? catalog.movieFor(id) : undefined
-  if (!movie) return <PageState title="Esa película no está en la sala." />
+  if (!movie) return <PageState title="Esa película no está en Films." />
+  const title = primaryTitle(movie)
   const status = catalog.statusFor(movie.id)
-  const video = youtubeId(movie.trailer_url)
-  const offers = catalog.offersFor(movie)
+  const offers = orderOffers(catalog.offersFor(movie))
   const mixtape = mixtapeFor(movie, catalog.browseMovies, country)
-  const partnerNote = household ? partnerStatusNote(
+  const partnerNote = household
+    ? partnerStatusNote(
         catalog.partnerStatuses.filter((row) => row.movie_id === movie.id),
         (userId) => household.members.find((member) => member.userId === userId)?.name ?? null,
-      ) : null
+      )
+    : null
 
   return (
-    <div>
-      <section className="relative h-[42vh] min-h-64 md:h-[52vh]">
-        <Poster src={movie.backdrop_url ?? movie.poster_url} title={primaryTitle(movie)} size="hero" eager />
-        <div className="absolute inset-0 bg-gradient-to-t from-[var(--sala)] via-[var(--sala)]/40 to-transparent" />
+    <div className="pb-10">
+      <section className="relative h-[30vh] min-h-48 md:h-[44vh]" aria-hidden="true">
+        <Poster src={movie.backdrop_url ?? movie.poster_url} title="" size="hero" eager />
+        <div className="absolute inset-0 bg-gradient-to-t from-[var(--sala)] via-[var(--sala)]/50 to-transparent" />
       </section>
-      <div className="relative z-10 -mt-28 grid w-full grid-cols-[minmax(0,1fr)] gap-6 px-3 md:-mt-36 md:grid-cols-[220px_minmax(0,1fr)] md:px-10">
-        <div className="hidden w-full overflow-hidden rounded-xl shadow-2xl md:block">
-          <div className="aspect-[2/3]">
-            <Poster src={movie.poster_url} title={primaryTitle(movie)} size="hero" />
+      <div className="relative z-10 -mt-24 w-full max-w-4xl px-3 md:-mt-36 md:px-10">
+        <div className="grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] items-end gap-3.5 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6">
+          <PosterZoom src={movie.poster_url} title={title} />
+          <div className="flex min-w-0 flex-col gap-1.5 pb-0.5">
+            <MovieTitles movie={movie} variant="ficha" />
+            <FactsLine movie={movie} />
+            <ScoresLine movie={movie} />
+            <div className="mt-0.5">
+              <WatchTag movie={movie} withProvider />
+            </div>
           </div>
         </div>
-        <div className="max-w-3xl">
-          <div>
-            <MovieTitles movie={movie} variant="page" />
-          </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            {[movie.year, formatRuntime(movie.runtime), movie.director].filter(Boolean).join(', ')}
-          </p>
-          <div className="mt-3">
-            <GenreChips genres={movie.genres} />
-          </div>
-          <div className="mt-4">
-            <Ratings movie={movie} />
-          </div>
-          {movie.overview && <p className="mt-5 max-w-2xl text-lg text-balance text-[var(--cream)]/90">{movie.overview}</p>}
-          <div className="mt-6 flex flex-wrap items-center gap-2">
-            <MovieActions movieId={movie.id} />
-            <button
-              type="button"
-              className="inline-flex h-11 items-center px-2 text-sm text-[var(--gold)] underline-offset-4 hover:underline"
-              onClick={() => void shareMovie(primaryTitle(movie), movie.id)}
-            >
-              Compartir
-            </button>
-          </div>
-          {status?.status === 'watched' && status.rating != null && (
-            <p className="mt-4 text-sm text-muted-foreground">
-              Tu nota <span className="font-serif text-2xl text-[var(--accent)]">{status.rating}</span>
-              <span>/10</span>
-            </p>
-          )}
-          {partnerNote && <p className="mt-2 text-sm text-muted-foreground">{partnerNote}</p>}
-          <MovieCast members={movie.main_cast ?? []} />
-          <section className="mt-8">
-            <h2 className="font-serif text-2xl">Dónde verla</h2>
-            {offers.length === 0 ? (
-              <p className="mt-3 text-muted-foreground">Todavía no hay oferta en {countryName}. El Worker la rellena desde TMDB.</p>
-            ) : (
-              <ul className="mt-3 divide-y divide-border rounded-xl border border-border">
-                {offers.map((offer) => (
-                  <li key={offer.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div>
-                      <p className="font-medium">{providerLabel(offer.provider, providerNames[offer.provider])}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {TYPE_LABEL[offer.type] ?? offer.type}
-                        {offer.price_eur != null ? ` · ${formatEuro(offer.price_eur)}` : ''}
-                        {` · ${countryName}`}
-                      </p>
-                    </div>
-                    <a href={nativeWatchUrl(offer, primaryTitle(movie))} target="_blank" rel="noreferrer noopener" className="text-sm text-[var(--gold)]">
-                      Ver
-                    </a>
-                  </li>
-                ))}
-              </ul>
+        {(movie.director || movie.genres.length > 0) && (
+          <div className="mt-4 flex flex-col gap-2">
+            {movie.director && (
+              <p className="text-sm text-muted-foreground">
+                Dirección <span className="text-[var(--cream)]">{movie.director}</span>
+              </p>
             )}
-          </section>
-          {video && (
-            <section className="mt-8">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-serif text-2xl">Tráiler</h2>
-                <button type="button" className="text-sm text-[var(--gold)]" onClick={() => setOpen(true)}>
-                  Ampliar
-                </button>
-              </div>
-              <div className="aspect-video overflow-hidden rounded-xl bg-black">
-                <iframe
-                  className="h-full w-full"
-                  src={`https://www.youtube-nocookie.com/embed/${video}?rel=0`}
-                  title={`Tráiler de ${primaryTitle(movie)}`}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
-            </section>
-          )}
-          {mixtape.length > 0 && (
-            <section className="mt-10">
-              <h2 className="font-serif text-2xl">Si te gustó, prueba estas</h2>
-              <div className="mt-4 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4">
-                {mixtape.map((item) => (
-                  <MovieCard key={item.id} movie={item} />
-                ))}
-              </div>
-            </section>
-          )}
-          {movie.imdb_id && (
-            <p className="mt-6 text-sm">
-              <a className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={`https://www.imdb.com/title/${movie.imdb_id}`} target="_blank" rel="noreferrer noopener">
-                Ficha en IMDb
-              </a>
-            </p>
-          )}
-          <p className="mt-8">
-            <Link to="/catalogo" className="text-sm text-muted-foreground">
-              Volver al catálogo
-            </Link>
-          </p>
+            <GenreChips genres={movie.genres} dense />
+          </div>
+        )}
+        <TrailerCta url={movie.trailer_url} title={title} href={null} />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <MovieActions movieId={movie.id} />
+          <button
+            type="button"
+            aria-label="Compartir"
+            className="grid size-11 place-items-center rounded-xl text-muted-foreground hover:bg-white/5 hover:text-foreground"
+            onClick={() => void shareMovie(title, movie.id)}
+          >
+            <Share2Icon className="size-5" strokeWidth={1.75} />
+          </button>
         </div>
+        {(status?.status === 'watched' && status.rating != null) || partnerNote ? (
+          <div className="mt-4 rounded-xl bg-[var(--butaca)] px-4 py-3 text-sm">
+            {status?.status === 'watched' && status.rating != null && (
+              <p className="flex items-baseline gap-2">
+                <span className="text-muted-foreground">Tu nota</span>
+                <span className="font-serif text-2xl font-semibold text-[var(--accent)]">{formatRating(status.rating)}</span>
+              </p>
+            )}
+            {partnerNote && <p className="text-muted-foreground">{partnerNote}</p>}
+          </div>
+        ) : null}
+        <Offers offers={offers} countryName={countryName} title={title} />
+        {movie.overview && <Synopsis text={movie.overview} />}
+        <MovieCast members={movie.main_cast ?? []} />
+        {mixtape.length > 0 && (
+          <section className="mt-10">
+            <h2 className="font-serif text-2xl">Si te gustó, prueben estas</h2>
+            <div className="mt-4 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4">
+              {mixtape.map((item) => (
+                <MovieCard key={item.id} movie={item} />
+              ))}
+            </div>
+          </section>
+        )}
+        <p className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          {movie.imdb_id && (
+            <a className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={`https://www.imdb.com/title/${movie.imdb_id}`} target="_blank" rel="noreferrer noopener">
+              Ficha en IMDb
+            </a>
+          )}
+          <Link to="/catalogo" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            Volver al catálogo
+          </Link>
+        </p>
       </div>
-      <TrailerDialog url={movie.trailer_url} title={primaryTitle(movie)} open={open} onOpenChange={setOpen} />
     </div>
+  )
+}
+
+const VISIBLE_OFFERS = 3
+
+// Dónde verla: primero lo incluido en una suscripción («Ver»), luego alquiler y compra con precio. Más de tres se pliegan.
+function Offers({ offers, countryName, title }: { offers: Availability[]; countryName: string; title: string }) {
+  const { providerNames } = usePrefs()
+  const [all, setAll] = useState(false)
+  const shown = all ? offers : offers.slice(0, VISIBLE_OFFERS)
+  return (
+    <section className="mt-8">
+      <h2 className="font-serif text-2xl">Dónde verla</h2>
+      {offers.length === 0 ? (
+        <p className="mt-3 text-muted-foreground">Todavía no está en ninguna plataforma de {countryName}.</p>
+      ) : (
+        <ul className="mt-3 overflow-hidden rounded-xl bg-[var(--butaca)]">
+          {shown.map((offer) => {
+            const ver = offer.type === 'subscription'
+            return (
+              <li key={offer.id} className="border-b border-[var(--sala)]/70 last:border-b-0">
+                <a
+                  href={nativeWatchUrl(offer, title)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5 hover:bg-white/[0.03]"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-[var(--cream)]">{providerLabel(offer.provider, providerNames[offer.provider])}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {TYPE_LABEL[offer.type] ?? offer.type}
+                      {offer.price_eur != null ? `, ${formatEuro(offer.price_eur)}` : ''}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      'inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold',
+                      ver ? 'bg-[var(--accent)] text-[var(--primary-foreground)]' : 'border border-[var(--acomodador)] text-[var(--cream)]',
+                    )}
+                  >
+                    {ver ? 'Ver' : 'Comprar'}
+                  </span>
+                </a>
+              </li>
+            )
+          })}
+          {offers.length > VISIBLE_OFFERS && (
+            <li>
+              <button type="button" aria-expanded={all} onClick={() => setAll((value) => !value)} className="h-11 w-full text-sm text-muted-foreground hover:text-foreground">
+                {all ? 'Mostrar menos' : offers.length - VISIBLE_OFFERS === 1 ? '1 opción más' : `${offers.length - VISIBLE_OFFERS} opciones más`}
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Synopsis({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <section className="mt-8">
+      <h2 className="sr-only">Sinopsis</h2>
+      <p lang="es" className={cn('text-[15px] leading-relaxed text-pretty text-[var(--pantalla)]/90', !expanded && 'line-clamp-4')}>
+        {text}
+      </p>
+      {text.length > 260 && (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="mt-1 h-9 text-sm font-medium text-[var(--accent)]">
+          {expanded ? 'Menos' : 'Más'}
+        </button>
+      )}
+    </section>
   )
 }
 

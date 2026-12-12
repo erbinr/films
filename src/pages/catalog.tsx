@@ -1,11 +1,13 @@
 import { genreLabel } from '@/lib/genres'
 import { Dice5Icon } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
 import { usePrefs } from '@/prefs/prefs-context'
 import { MovieCard } from '@/components/movie-card'
+import { Portrait } from '@/components/movie-cast'
+import { matchPeople } from '@/lib/cast'
 import { ExternalSearch } from '@/components/external-search'
 import { SorteoDialog } from '@/components/sorteo-dialog'
 import { PageState } from '@/components/page-state'
@@ -45,6 +47,7 @@ export function CatalogPage() {
   )
   const shelved = moviesOnShelf(pool, catalog.statuses, shelf)
   const visible = filterMovies(shelved, filters)
+  const people = matchPeople(catalog.movies, filters.q)
 
   function update(patch: Record<string, string>) {
     const next = new URLSearchParams(params)
@@ -63,13 +66,12 @@ export function CatalogPage() {
 
   return (
     <div className="w-full px-3 py-4 md:px-10 md:py-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-4xl">Catálogo</h1>
-          <p className="mt-2 text-muted-foreground">
-            {shelf === 'sala' ? `${visible.length} en ${countryName}` : `${visible.length} en esta vista`}
-          </p>
-        </div>
+      <h1 className="sr-only">Catálogo</h1>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {visible.length === 1 ? '1 película' : `${visible.length} películas`}
+          {shelf === 'sala' ? ` en ${countryName}` : ''}
+        </p>
         <button
           type="button"
           onClick={() => setSorteoOpen(true)}
@@ -124,6 +126,27 @@ export function CatalogPage() {
           className="h-12 w-full rounded-xl border border-border bg-card px-4 text-base outline-none focus:border-[var(--gold)]"
           aria-label="Buscar"
         />
+        {people.length > 0 && (
+          <section aria-label="Personas">
+            <ul className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
+              {people.map((person) => (
+                <li key={person.tmdb_id} className="shrink-0">
+                  <Link
+                    to={`/persona/${person.tmdb_id}`}
+                    viewTransition
+                    className="flex h-12 items-center gap-2.5 rounded-full bg-[var(--butaca)] pr-4 pl-1.5 text-sm hover:bg-[var(--palco)]"
+                  >
+                    <span className="size-9 overflow-hidden rounded-full">
+                      <Portrait person={{ tmdb_id: person.tmdb_id, name: person.name, character: null, profile_url: person.profile_url, order: 0 }} compact />
+                    </span>
+                    <span className="text-[var(--cream)]">{person.name}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{person.count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <div className="flex gap-2 overflow-x-auto pb-1">
           <FilterSelect label="Dónde" value={filters.provider} onChange={(value) => update({ provider: value })}>
             <option value="">Todas</option>
