@@ -42,7 +42,7 @@ export function MoviePage() {
         <Poster src={movie.backdrop_url ?? movie.poster_url} title={primaryTitle(movie)} size="hero" eager />
         <div className="absolute inset-0 bg-gradient-to-t from-[var(--sala)] via-[var(--sala)]/40 to-transparent" />
       </section>
-      <div className="relative z-10 -mt-28 grid w-full gap-6 px-3 md:-mt-36 md:grid-cols-[220px_1fr] md:px-10">
+      <div className="relative z-10 -mt-28 grid w-full grid-cols-[minmax(0,1fr)] gap-6 px-3 md:-mt-36 md:grid-cols-[220px_minmax(0,1fr)] md:px-10">
         <div className="hidden w-full overflow-hidden rounded-xl shadow-2xl md:block">
           <div className="aspect-[2/3]">
             <Poster src={movie.poster_url} title={primaryTitle(movie)} size="hero" />
