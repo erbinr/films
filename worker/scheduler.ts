@@ -17,7 +17,8 @@ export type Plan = { job: HeavyJob; period_key: string; attempt: number }
 export const MINUTE = 60_000
 export const STALE_LOCK_MS = 15 * MINUTE
 export const RETRY_BACKOFF_MS = 20 * MINUTE
-export const PARTIAL_GAP_MS = 15 * MINUTE
+/** Entre tandas del refresco semanal: con el cron de 10 min, cada tick siguiente lleva una tanda. */
+export const PARTIAL_GAP_MS = 5 * MINUTE
 export const MAX_ATTEMPTS = 3
 export const MAX_PARTIALS = 40
 export const KEEP_MONTHS = 3

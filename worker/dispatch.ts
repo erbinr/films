@@ -1,7 +1,8 @@
 import { backfillMainCast } from './cast-backfill'
 import { advanceCinema } from './cinema'
-import { listStaleMovies, type FilmsEnv } from './db'
-import { refreshStale } from './ingest'
+import { Budget, SUBREQUEST_LIMIT, SUBREQUEST_TARGET } from './budget'
+import type { FilmsEnv } from './db'
+import { refreshStale, type RefreshSummary } from './ingest'
 import { supabaseJobStore, type JobStore } from './job-runs'
 import { dispatchAvailabilityNotifications, dispatchCinemaWeek, dispatchDailyPicks } from './notify'
 import type { PushEnv } from './push'
@@ -16,7 +17,17 @@ import {
 } from './scheduler'
 
 export const WEEKLY_STALE_DAYS = 6
-export const WEEKLY_BATCH = 3
+export const WEEKLY_BATCH = 15
+/**
+ * Llamadas a films_job_runs que hace el despachador en un tick pesado (expireStale, relevantRuns, start, finish).
+ * Comparten la invocación con el refresco, así que se descuentan de su presupuesto.
+ */
+export const DISPATCH_OVERHEAD_CALLS = 4
+
+/** Presupuesto del trabajo pesado de un tick: el de la invocación menos lo que gasta el propio despachador. */
+export function heavyBudget(): Budget {
+  return new Budget({ limit: SUBREQUEST_LIMIT - DISPATCH_OVERHEAD_CALLS, target: SUBREQUEST_TARGET - DISPATCH_OVERHEAD_CALLS })
+}
 
 export type HeavyOutcome = { status: 'ok' | 'partial'; details?: Record<string, unknown> }
 export type CinemaOutcome = { meaningful: boolean; details?: Record<string, unknown> }
@@ -198,20 +209,35 @@ export function realHandlers(env: DispatchEnv): Handlers {
       return { status: 'ok', details }
     },
     async weekly_refresh() {
-      const results = await refreshStale(env, WEEKLY_STALE_DAYS, WEEKLY_BATCH)
-      const failed = results.filter((item) => item.status === 'error')
-      if (results.length > 0 && failed.length === results.length) {
-        throw new Error(`Todas las fichas fallaron (${failed.length}): ${failed[0]?.error ?? 'sin detalle'}`)
-      }
-      const left = await listStaleMovies(env, WEEKLY_STALE_DAYS, 1)
-      return {
-        status: left.length === 0 ? 'ok' : 'partial',
-        details: { checked: results.length, failed: failed.length, more: left.length > 0 },
-      }
+      const summary = await refreshStale(env, WEEKLY_STALE_DAYS, WEEKLY_BATCH, { budget: heavyBudget() })
+      return weeklyOutcome(summary)
     },
     async purge(cutoff) {
       const deleted = await supabaseJobStore(env).purgeBefore(cutoff)
       return { status: 'ok', details: { deleted, older_than: cutoff.toISOString() } }
+    },
+  }
+}
+
+/**
+ * Resultado de una tanda del refresco semanal. partial mientras quede cola (sin segunda consulta: el recuento viene con la lectura).
+ * Si todas las intentadas fallaron, es un error (reintento a los 20 min). Una tanda cortada por límite sin nada hecho es partial.
+ */
+export function weeklyOutcome(summary: RefreshSummary): HeavyOutcome {
+  if (summary.failed > 0 && summary.processed === 0 && !summary.rate_limited) {
+    const first = summary.results.find((item) => item.status === 'error')
+    throw new Error(`Todas las fichas fallaron (${summary.failed}): ${first?.error ?? 'sin detalle'}`)
+  }
+  return {
+    status: summary.remaining === 0 ? 'ok' : 'partial',
+    details: {
+      checked: summary.results.length,
+      processed: summary.processed,
+      failed: summary.failed,
+      remaining: summary.remaining,
+      subrequests: summary.subrequests,
+      rate_limited: summary.rate_limited,
+      more: summary.remaining > 0,
     },
   }
 }

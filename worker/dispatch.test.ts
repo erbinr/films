@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runTick, type CinemaOutcome, type Handlers, type HeavyOutcome } from './dispatch'
+import {
+  DISPATCH_OVERHEAD_CALLS,
+  WEEKLY_BATCH,
+  heavyBudget,
+  runTick,
+  weeklyOutcome,
+  type CinemaOutcome,
+  type Handlers,
+  type HeavyOutcome,
+} from './dispatch'
+import type { MovieResult, RefreshSummary } from './ingest'
 import type { JobStore, RunPatch } from './job-runs'
 import { MINUTE, STALE_LOCK_MS, periodKeyFor, type HeavyJob, type JobName, type RunRow } from './scheduler'
 
@@ -179,10 +189,12 @@ describe('runTick', () => {
     })
     settle(store, '2026-12-07T06:00:00Z', 'weekly_refresh')
     expect((await tick('2026-12-07T06:00:00Z')).heavyStatus).toBe('partial')
-    expect((await tick('2026-12-07T06:10:00Z')).cinemaRan).toBe(true) // hueco para el cinema
-    expect((await tick('2026-12-07T06:20:00Z')).heavyStatus).toBe('partial')
-    expect((await tick('2026-12-07T06:40:00Z')).heavyStatus).toBe('ok')
-    expect((await tick('2026-12-07T07:00:00Z')).heavy).toBeNull()
+    // Con PARTIAL_GAP_MS de 5 minutos, el tick siguiente (10 min) ya lleva otra tanda.
+    expect((await tick('2026-12-07T06:10:00Z')).heavyStatus).toBe('partial')
+    expect((await tick('2026-12-07T06:20:00Z')).heavyStatus).toBe('ok')
+    const after = await tick('2026-12-07T06:30:00Z')
+    expect(after.heavy).toBeNull()
+    expect(after.cinemaRan).toBe(true)
     expect(store.rows.filter((row) => row.job === 'weekly_refresh' && row.id.startsWith('r')).map((row) => row.status)).toEqual([
       'partial',
       'partial',
@@ -256,5 +268,45 @@ describe('runTick', () => {
     expect(store.rows.some((row) => row.id === 'new')).toBe(true)
     expect(store.rows.find((row) => row.job === 'purge' && row.id.startsWith('r'))).toMatchObject({ status: 'ok', period_key: '2026-12', details: { deleted: 1 } })
     expect((await tick(new Date(Date.parse('2026-12-01T03:00:00Z') + 10 * MINUTE).toISOString())).heavy).toBeNull()
+  })
+})
+
+describe('refresco semanal: tanda y presupuesto', () => {
+  const result = (status: MovieResult['status']): MovieResult => ({
+    status,
+    input: { tmdb_id: 1 },
+    tmdb_id: 1,
+    movie_id: 'm',
+    title: 'T',
+    availability: [],
+    suggestion: null,
+    error: status === 'upserted' ? null : 'TMDB respondió 404 en /movie/1',
+  })
+  const summary = (patch: Partial<RefreshSummary>): RefreshSummary => ({
+    processed: 0,
+    failed: 0,
+    remaining: 0,
+    subrequests: 0,
+    rate_limited: false,
+    results: [],
+    ...patch,
+  })
+
+  it('tandas de 15 y presupuesto que descuenta lo que gasta el propio despachador', () => {
+    expect(WEEKLY_BATCH).toBe(15)
+    const budget = heavyBudget()
+    expect(budget.limit).toBe(50 - DISPATCH_OVERHEAD_CALLS)
+    expect(budget.target).toBe(42 - DISPATCH_OVERHEAD_CALLS)
+  })
+
+  it('partial mientras quede cola y ok cuando remaining llega a 0, sin segunda consulta', () => {
+    expect(weeklyOutcome(summary({ processed: 15, remaining: 98, results: Array(15).fill(result('upserted')) })).status).toBe('partial')
+    const done = weeklyOutcome(summary({ processed: 8, remaining: 0, results: Array(8).fill(result('upserted')) }))
+    expect(done).toMatchObject({ status: 'ok', details: { processed: 8, remaining: 0, more: false } })
+  })
+
+  it('si todas fallan es un error (reintento a los 20 min); si TMDB limitó, es partial', () => {
+    expect(() => weeklyOutcome(summary({ failed: 2, remaining: 2, results: [result('error'), result('error')] }))).toThrow(/Todas las fichas fallaron \(2\)/)
+    expect(weeklyOutcome(summary({ failed: 1, remaining: 5, rate_limited: true, results: [result('error'), result('skipped')] })).status).toBe('partial')
   })
 })

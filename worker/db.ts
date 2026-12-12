@@ -1,3 +1,4 @@
+import type { Meter } from './budget'
 import { mapAllWatchRegions, planSuggestions, type AvailabilityDraft } from './tmdb'
 import type { MovieDraft } from './tmdb-client'
 import type { MainCastMember, TmdbRegion } from './tmdb'
@@ -15,7 +16,7 @@ export type StoredMovie = {
   year: number | null
 }
 
-type MovieWrite = {
+export type MovieWrite = {
   tmdb_id: number
   imdb_id: string | null
   title: string
@@ -35,17 +36,16 @@ type MovieWrite = {
   tmdb_vote_average: number | null
   director: string | null
   main_cast?: MainCastMember[]
-  imdb_rating?: number
-  rt_score?: number
-  metascore?: number
+  imdb_rating?: number | null
+  rt_score?: number | null
+  metascore?: number | null
   watch_providers?: Record<string, TmdbRegion>
 }
 
-export async function upsertMovie(
-  env: FilmsEnv,
-  draft: MovieDraft,
-  ratings: { imdb_rating?: number; rt_score?: number; metascore?: number },
-): Promise<StoredMovie> {
+export type Ratings = { imdb_rating?: number | null; rt_score?: number | null; metascore?: number | null }
+
+/** Fila de films_movies a partir de la ficha de TMDB. Las notas que lleguen como undefined no se escriben (se conservan). */
+export function movieRow(draft: MovieDraft, ratings: Ratings): MovieWrite {
   const row: MovieWrite = {
     tmdb_id: draft.tmdb_id,
     imdb_id: draft.imdb_id,
@@ -68,87 +68,224 @@ export async function upsertMovie(
     main_cast: draft.main_cast,
     watch_providers: draft.watch_providers,
   }
-  if (ratings.imdb_rating != null) row.imdb_rating = ratings.imdb_rating
-  if (ratings.rt_score != null) row.rt_score = ratings.rt_score
-  if (ratings.metascore != null) row.metascore = ratings.metascore
-  const rows = await rest<StoredMovie[]>(env, 'films_movies?on_conflict=tmdb_id', {
-    method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-    body: JSON.stringify(row),
-  })
-  const movie = rows[0]
-  if (!movie) throw new Error('Supabase no devolvió la película.')
-  const countries = await listSyncedCountries(env)
-  const availability = mapAllWatchRegions(draft.watch_providers, countries)
-  await replaceAvailability(env, movie.id, availability, countries)
-  return movie
+  if (ratings.imdb_rating !== undefined) row.imdb_rating = ratings.imdb_rating
+  if (ratings.rt_score !== undefined) row.rt_score = ratings.rt_score
+  if (ratings.metascore !== undefined) row.metascore = ratings.metascore
+  return row
 }
 
-export async function replaceAvailability(
-  env: FilmsEnv,
+/** Agrupa filas por su juego de columnas: PostgREST exige las mismas claves en todas las filas de un POST. */
+export function groupByKeys<T extends object>(rows: T[]): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const row of rows) {
+    const key = Object.keys(row).sort().join(',')
+    const list = groups.get(key) ?? []
+    list.push(row)
+    groups.set(key, list)
+  }
+  return [...groups.values()]
+}
+
+/** Upsert de una tanda de películas por tmdb_id: un POST por juego de columnas (en el refresco, siempre uno). */
+export async function upsertMovies(env: FilmsEnv, rows: MovieWrite[], meter?: Meter): Promise<StoredMovie[]> {
+  const unique = [...new Map(rows.map((row) => [row.tmdb_id, row])).values()]
+  const stored: StoredMovie[] = []
+  for (const group of groupByKeys(unique)) {
+    const saved = await rest<StoredMovie[]>(
+      env,
+      'films_movies?on_conflict=tmdb_id&select=id,tmdb_id,imdb_id,title,year',
+      {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify(group),
+      },
+      meter,
+    )
+    stored.push(...(saved ?? []))
+  }
+  return stored
+}
+
+export type OfferKey = { provider: string; type: string; country: string }
+
+export type AvailabilityChange = OfferKey & { movie_id: string; change: 'arrived' | 'left' }
+
+export type AvailabilityDiff = {
+  /** Lo que hay ahora en TMDB, sin duplicados: se escribe con upsert (refresca url y checked_at). */
+  upsert: AvailabilityDraft[]
+  /** Ofertas que estaban y ya no: las únicas que se borran. */
+  gone: OfferKey[]
+  changes: AvailabilityChange[]
+}
+
+export function normalizeCountries(countries: string[]): string[] {
+  return [...new Set(countries.map((code) => code.toUpperCase()).filter((code) => /^[A-Z]{2}$/.test(code)))]
+}
+
+const offerKey = (row: OfferKey) => `${row.country}:${row.provider}:${row.type}`
+
+/**
+ * Diff de disponibilidad de una película en los países sincronizados.
+ * Mantiene la semántica de siempre de films_availability_changes: arrived = está ahora y no estaba; left = estaba y ya no.
+ */
+export function diffAvailability(
   movieId: string,
-  rows: AvailabilityDraft[],
+  existing: OfferKey[],
+  incoming: AvailabilityDraft[],
   countries: string[],
-): Promise<void> {
-  const uniqueCountries = [...new Set(countries.map((code) => code.toUpperCase()).filter((code) => /^[A-Z]{2}$/.test(code)))]
-  if (uniqueCountries.length === 0) return
-  const filter = `movie_id=eq.${movieId}&country=in.(${uniqueCountries.join(',')})`
-  const existing = await rest<{ provider: string; type: string; country: string }[]>(
-    env,
-    `films_availability?select=provider,type,country&${filter}`,
-    { method: 'GET' },
-  )
-  const incoming = rows.filter((row) => uniqueCountries.includes(row.country))
-  const before = new Set(existing.map((row) => `${row.country}:${row.provider}:${row.type}`))
-  const after = new Set(incoming.map((row) => `${row.country}:${row.provider}:${row.type}`))
-  const changes: Array<{ movie_id: string; country: string; provider: string; type: string; change: 'arrived' | 'left' }> = []
-  for (const key of after) {
+): AvailabilityDiff {
+  const codes = normalizeCountries(countries)
+  const now = new Map<string, AvailabilityDraft>()
+  for (const row of incoming) {
+    if (!codes.includes(row.country)) continue
+    const key = offerKey(row)
+    if (!now.has(key)) now.set(key, row)
+  }
+  const before = new Map<string, OfferKey>()
+  for (const row of existing) {
+    if (!codes.includes(row.country)) continue
+    before.set(offerKey(row), { provider: row.provider, type: row.type, country: row.country })
+  }
+  const changes: AvailabilityChange[] = []
+  for (const [key, row] of now) {
     if (before.has(key)) continue
-    const [country, provider, type] = key.split(':') as [string, string, string]
-    changes.push({ movie_id: movieId, country, provider, type, change: 'arrived' })
+    changes.push({ movie_id: movieId, country: row.country, provider: row.provider, type: row.type, change: 'arrived' })
   }
-  for (const key of before) {
-    if (after.has(key)) continue
-    const [country, provider, type] = key.split(':') as [string, string, string]
-    changes.push({ movie_id: movieId, country, provider, type, change: 'left' })
+  const gone: OfferKey[] = []
+  for (const [key, row] of before) {
+    if (now.has(key)) continue
+    gone.push(row)
+    changes.push({ movie_id: movieId, country: row.country, provider: row.provider, type: row.type, change: 'left' })
   }
-  await rest(env, `films_availability?${filter}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } })
+  return { upsert: [...now.values()], gone, changes }
+}
+
+/** Filas por página al leer disponibilidad (el max-rows por defecto de Supabase es 1000). */
+export const AVAILABILITY_PAGE = 1000
+/** Ofertas por DELETE, para no alargar demasiado la URL. */
+export const DELETE_CHUNK = 40
+
+export type AvailabilitySyncResult = { upserted: number; removed: number; changes: number }
+
+/**
+ * Sincroniza la disponibilidad de una tanda de películas con pocas llamadas:
+ * 1 GET de lo que hay, 1 upsert de todo lo actual, DELETE solo de lo que se fue, 1 POST de cambios y 1 de nombres.
+ * Primero se escribe y luego se borra: si se corta a medias, una película nunca se queda sin plataformas.
+ */
+export async function syncAvailability(
+  env: FilmsEnv,
+  items: Array<{ movie_id: string; rows: AvailabilityDraft[] }>,
+  countries: string[],
+  meter?: Meter,
+): Promise<AvailabilitySyncResult> {
+  const codes = normalizeCountries(countries)
+  const result: AvailabilitySyncResult = { upserted: 0, removed: 0, changes: 0 }
+  if (codes.length === 0 || items.length === 0) return result
+  const ids = [...new Set(items.map((item) => item.movie_id))]
+  const existing = await readAvailability(env, ids, codes, meter)
+  const byMovie = new Map<string, OfferKey[]>()
+  for (const row of existing) {
+    const list = byMovie.get(row.movie_id) ?? []
+    list.push(row)
+    byMovie.set(row.movie_id, list)
+  }
   const checkedAt = new Date().toISOString()
-  if (incoming.length > 0) {
-    await rest(env, 'films_availability', {
-      method: 'POST',
+  const upserts: Array<Record<string, unknown>> = []
+  const gone: Array<OfferKey & { movie_id: string }> = []
+  const changes: AvailabilityChange[] = []
+  const names = new Map<string, string>()
+  for (const item of items) {
+    const diff = diffAvailability(item.movie_id, byMovie.get(item.movie_id) ?? [], item.rows, codes)
+    for (const row of diff.upsert) {
+      upserts.push({
+        movie_id: item.movie_id,
+        provider: row.provider,
+        type: row.type,
+        price_eur: row.price_eur,
+        url: row.url,
+        country: row.country,
+        checked_at: checkedAt,
+      })
+      if (row.provider_name) names.set(row.provider, row.provider_name)
+    }
+    for (const row of diff.gone) gone.push({ movie_id: item.movie_id, ...row })
+    changes.push(...diff.changes)
+  }
+  if (upserts.length > 0) {
+    await rest(
+      env,
+      'films_availability?on_conflict=movie_id,provider,type,country',
+      {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(upserts),
+      },
+      meter,
+    )
+  }
+  for (let index = 0; index < gone.length; index += DELETE_CHUNK) {
+    const chunk = gone.slice(index, index + DELETE_CHUNK)
+    await rest(env, `films_availability?or=${encodeURIComponent(offerFilter(chunk))}`, {
+      method: 'DELETE',
       headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify(
-        incoming.map((row) => ({
-          movie_id: movieId,
-          provider: row.provider,
-          type: row.type,
-          price_eur: row.price_eur,
-          url: row.url,
-          country: row.country,
-          checked_at: checkedAt,
-        })),
-      ),
-    })
+    }, meter)
   }
   if (changes.length > 0) {
     await rest(env, 'films_availability_changes', {
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
       body: JSON.stringify(changes),
-    })
-  }
-  const names = new Map<string, string>()
-  for (const row of incoming) {
-    if (row.provider_name) names.set(row.provider, row.provider_name)
+    }, meter)
   }
   if (names.size > 0) {
     await rest(env, 'films_provider_names?on_conflict=slug', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify([...names].map(([slug, name]) => ({ slug, name }))),
-    })
+    }, meter)
   }
+  return { upserted: upserts.length, removed: gone.length, changes: changes.length }
+}
+
+/** Filtro PostgREST `or=(and(...),...)` que selecciona exactamente esas ofertas. */
+export function offerFilter(rows: Array<OfferKey & { movie_id: string }>): string {
+  const quote = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  const terms = rows.map(
+    (row) =>
+      `and(movie_id.eq.${row.movie_id},provider.eq.${quote(row.provider)},type.eq.${quote(row.type)},country.eq.${row.country})`,
+  )
+  return `(${terms.join(',')})`
+}
+
+async function readAvailability(
+  env: FilmsEnv,
+  movieIds: string[],
+  countries: string[],
+  meter?: Meter,
+): Promise<Array<OfferKey & { movie_id: string }>> {
+  const filter = `movie_id=in.(${movieIds.join(',')})&country=in.(${countries.join(',')})`
+  const rows: Array<OfferKey & { movie_id: string }> = []
+  for (let offset = 0; ; offset += AVAILABILITY_PAGE) {
+    const page = await rest<Array<OfferKey & { movie_id: string }>>(
+      env,
+      `films_availability?select=movie_id,provider,type,country&${filter}&order=movie_id,country,provider,type&limit=${AVAILABILITY_PAGE}&offset=${offset}`,
+      { method: 'GET' },
+      meter,
+    )
+    rows.push(...(page ?? []))
+    if (!page || page.length < AVAILABILITY_PAGE) return rows
+  }
+}
+
+/** Una sola película (región, herramientas de admin). Misma lógica que la tanda. */
+export async function replaceAvailability(
+  env: FilmsEnv,
+  movieId: string,
+  rows: AvailabilityDraft[],
+  countries: string[],
+  meter?: Meter,
+): Promise<void> {
+  await syncAvailability(env, [{ movie_id: movieId, rows }], countries, meter)
 }
 
 export type MovieRegionRow = {
@@ -169,8 +306,8 @@ export async function listCatalogForRegion(env: FilmsEnv): Promise<MovieRegionRo
     .map((row) => ({ id: row.id, tmdb_id: row.tmdb_id, title: row.title, watch_providers: row.watch_providers }))
 }
 
-export async function listSyncedCountries(env: FilmsEnv): Promise<string[]> {
-  const rows = await rest<{ country: string }[]>(env, 'films_region_sync?select=country', { method: 'GET' })
+export async function listSyncedCountries(env: FilmsEnv, meter?: Meter): Promise<string[]> {
+  const rows = await rest<{ country: string }[]>(env, 'films_region_sync?select=country', { method: 'GET' }, meter)
   const codes = rows.map((row) => row.country).filter((code) => /^[A-Z]{2}$/.test(code))
   return codes.includes('PT') ? codes : ['PT', ...codes]
 }
@@ -268,39 +405,123 @@ export async function materializeCountryAvailability(
   movies: MovieRegionRow[],
 ): Promise<void> {
   const codes = [country.toUpperCase()]
-  for (const movie of movies) {
-    if (!movie.watch_providers) continue
-    const rows = mapAllWatchRegions(movie.watch_providers, codes)
-    await replaceAvailability(env, movie.id, rows, codes)
-  }
+  const items = movies
+    .filter((movie) => movie.watch_providers)
+    .map((movie) => ({ movie_id: movie.id, rows: mapAllWatchRegions(movie.watch_providers ?? undefined, codes) }))
+  await syncAvailability(env, items, codes)
 }
 
-export async function listStaleMovies(env: FilmsEnv, olderThanDays: number, limit = 200): Promise<StoredMovie[]> {
+/** Lo que el refresco necesita de cada ficha vieja: sus títulos y notas guardados se reescriben tal cual si TMDB/OMDb no traen nada mejor. */
+export type StaleMovie = StoredMovie & {
+  original_language: string | null
+  title_es: string | null
+  title_pt: string | null
+  title_en: string | null
+  imdb_rating: number | null
+  rt_score: number | null
+  metascore: number | null
+}
+
+/**
+ * Fichas por refrescar, las más antiguas primero (el trigger films_movies_touch_updated_at saca de la cola lo procesado).
+ * Devuelve también cuántas quedan en total (count=exact), así no hace falta una segunda consulta.
+ */
+export async function listStaleMovies(
+  env: FilmsEnv,
+  olderThanDays: number,
+  limit = 200,
+  meter?: Meter,
+): Promise<{ movies: StaleMovie[]; total: number }> {
   const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000).toISOString()
-  return rest<StoredMovie[]>(
+  const { rows, total } = await restWithCount<Array<StaleMovie & { imdb_rating: number | string | null; rt_score: number | string | null }>>(
     env,
-    `films_movies?select=id,tmdb_id,imdb_id,title,year&or=${encodeURIComponent(`(updated_at.lt."${cutoff}",original_language.is.null)`)}&order=updated_at.asc&limit=${limit}`,
-    { method: 'GET' },
+    `films_movies?select=id,tmdb_id,imdb_id,title,year,original_language,title_es,title_pt,title_en,imdb_rating,rt_score,metascore&or=${encodeURIComponent(`(updated_at.lt."${cutoff}",original_language.is.null)`)}&order=updated_at.asc&limit=${limit}`,
+    meter,
   )
+  const movies = rows.map((row) => ({
+    ...row,
+    imdb_rating: toNumber(row.imdb_rating),
+    rt_score: toNumber(row.rt_score),
+    metascore: toNumber(row.metascore),
+  }))
+  return { movies, total: total ?? movies.length }
+}
+
+export type FillCandidate = {
+  id: string
+  tmdb_id: number | null
+  imdb_id: string | null
+  title: string
+  country_code: string | null
+  metascore: number | null
+}
+
+/** Fichas sin país o sin Metascore, por id a partir de `after` (cursor: las que no se pueden completar no se repiten). */
+export async function listFillCandidates(
+  env: FilmsEnv,
+  limit: number,
+  after: string | null,
+  meter?: Meter,
+): Promise<{ movies: FillCandidate[]; total: number }> {
+  const cursor = after ? `&id=gt.${after}` : ''
+  const { rows, total } = await restWithCount<FillCandidate[]>(
+    env,
+    `films_movies?select=id,tmdb_id,imdb_id,title,country_code,metascore&or=(country_code.is.null,metascore.is.null)${cursor}&order=id.asc&limit=${limit}`,
+    meter,
+  )
+  const movies = rows.map((row) => ({ ...row, metascore: toNumber(row.metascore) }))
+  return { movies, total: total ?? movies.length }
+}
+
+export type FillRow = { id: string; tmdb_id: number | null; title: string; country_code: string | null; metascore: number | null }
+
+/** Un POST por tanda que solo toca country_code y metascore (title y tmdb_id van porque title es NOT NULL). */
+export async function saveFillRows(env: FilmsEnv, rows: FillRow[], meter?: Meter): Promise<void> {
+  if (rows.length === 0) return
+  const body = rows.map((row) => ({
+    id: row.id,
+    tmdb_id: row.tmdb_id,
+    title: row.title,
+    country_code: row.country_code,
+    metascore: row.metascore,
+  }))
+  await rest(
+    env,
+    'films_movies?on_conflict=id&columns=id,tmdb_id,title,country_code,metascore',
+    {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(body),
+    },
+    meter,
+  )
+}
+
+function toNumber(value: number | string | null | undefined): number | null {
+  if (value == null) return null
+  const number = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(number) ? number : null
 }
 
 export async function saveSuggestions(
   env: FilmsEnv,
   date: string,
   incoming: { movie_id: string; reason: string }[],
+  meter?: Meter,
 ): Promise<{ movie_id: string; position: number }[]> {
   if (incoming.length === 0) return []
   const existing = await rest<{ movie_id: string; position: number; reason: string }[]>(
     env,
     `films_daily_suggestions?select=movie_id,position,reason&date=eq.${date}`,
     { method: 'GET' },
+    meter,
   )
   const plan = planSuggestions(existing, incoming).slice(0, 20)
   const previousReason = new Map(existing.map((row) => [row.movie_id, row.reason]))
   await rest(env, `films_daily_suggestions?date=eq.${date}`, {
     method: 'DELETE',
     headers: { Prefer: 'return=minimal' },
-  })
+  }, meter)
   const rows = plan.flatMap((item) => {
     const reason = item.reason ?? previousReason.get(item.movie_id)
     if (!reason) return []
@@ -311,7 +532,7 @@ export async function saveSuggestions(
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
       body: JSON.stringify(rows),
-    })
+    }, meter)
   }
   return plan
     .filter((item) => incoming.some((row) => row.movie_id === item.movie_id))
@@ -390,18 +611,44 @@ export async function writeCinemaBill(env: FilmsEnv, row: CinemaBillRow): Promis
   })
 }
 
-export async function rest<T = unknown>(env: FilmsEnv, path: string, init: RequestInit): Promise<T> {
+export async function rest<T = unknown>(env: FilmsEnv, path: string, init: RequestInit, meter?: Meter): Promise<T> {
+  const response = await restResponse(env, path, init, meter)
+  if (response.status === 204) return undefined as T
+  const text = await response.text()
+  if (!text) return undefined as T
+  return JSON.parse(text) as T
+}
+
+/** GET con `Prefer: count=exact`: las filas pedidas y el total que casa con el filtro (cabecera Content-Range). */
+export async function restWithCount<T extends unknown[]>(
+  env: FilmsEnv,
+  path: string,
+  meter?: Meter,
+): Promise<{ rows: T; total: number | null }> {
+  const response = await restResponse(env, path, { method: 'GET', headers: { Prefer: 'count=exact' } }, meter)
+  const text = await response.text()
+  const rows = (text ? JSON.parse(text) : []) as T
+  return { rows, total: parseContentRangeTotal(response.headers.get('Content-Range')) }
+}
+
+export function parseContentRangeTotal(header: string | null): number | null {
+  const total = header?.split('/')[1]
+  if (!total || total === '*') return null
+  const number = Number(total)
+  return Number.isInteger(number) && number >= 0 ? number : null
+}
+
+/** Cada llamada a Supabase cuenta como subrequest: con `meter`, se descuenta del presupuesto de la invocación. */
+async function restResponse(env: FilmsEnv, path: string, init: RequestInit, meter?: Meter): Promise<Response> {
   const headers = new Headers(init.headers)
   headers.set('apikey', env.SUPABASE_SERVICE_ROLE_KEY)
   headers.set('Authorization', `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`)
   if (!headers.has('Content-Type') && init.body) headers.set('Content-Type', 'application/json')
+  meter?.spend()
   const response = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, { ...init, headers })
   if (!response.ok) {
     const detail = await response.text()
     throw new Error(`Supabase ${response.status}: ${detail.slice(0, 300)}`)
   }
-  if (response.status === 204) return undefined as T
-  const text = await response.text()
-  if (!text) return undefined as T
-  return JSON.parse(text) as T
+  return response
 }

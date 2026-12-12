@@ -4,11 +4,11 @@ import { addCatalogMovie, RateLimitError, searchCatalogExternal } from './catalo
 import { backfillMainCast } from './cast-backfill'
 import { runScheduled } from './dispatch'
 import { lastRuns } from './job-runs'
-import { ingestMovies, refreshStale } from './ingest'
+import { fillCountryMetascore, ingestMovies, refreshStale } from './ingest'
 import { sendTestNotification } from './notify'
 import { normalizeRegionCode, syncRegion } from './region'
 import { loadUserSignals } from './signals'
-import { parseIngestBody, parseRefreshDays } from './tmdb'
+import { parseIngestBody, parseRefreshBody } from './tmdb'
 import { authorizeUser } from './user-auth'
 
 type SecretEnv = Env & {
@@ -74,7 +74,7 @@ async function handleIngest(request: Request, env: SecretEnv): Promise<Response>
   if ('error' in parsed) return json({ error: parsed.error }, 400)
   try {
     const results = await ingestMovies(env, parsed.body)
-    const failed = results.filter((item) => item.status === 'error').length
+    const failed = results.filter((item) => item.status !== 'upserted').length
     console.log(JSON.stringify({ message: 'ingest', count: results.length, failed }))
     return json({ ok: failed === 0, results })
   } catch (error) {
@@ -165,20 +165,29 @@ async function handleRefresh(request: Request, env: SecretEnv): Promise<Response
   if (auth) return auth
   const parsedJson = await readJson(request)
   if ('error' in parsedJson) return json({ error: parsedJson.error }, 400)
-  const parsed = parseRefreshDays(parsedJson.value)
+  const parsed = parseRefreshBody(parsedJson.value)
   if ('error' in parsed) return json({ error: parsed.error }, 400)
   try {
-    const results = await refreshStale(env, parsed.days)
-    const failed = results.filter((item) => item.status === 'error').length
-    console.log(JSON.stringify({ message: 'refresh', older_than_days: parsed.days, checked: results.length, failed }))
-    return json({ ok: failed === 0, older_than_days: parsed.days, checked: results.length, results })
+    if (parsed.mode === 'fill') {
+      const summary = await fillCountryMetascore(env, parsed.limit, parsed.after)
+      console.log(JSON.stringify({ message: 'refresh fill', ...summary }))
+      return json({ ok: summary.failed === 0 && !summary.rate_limited, ...summary })
+    }
+    const summary = await refreshStale(env, parsed.days, parsed.limit)
+    const { results, ...counts } = summary
+    console.log(JSON.stringify({ message: 'refresh', older_than_days: parsed.days, limit: parsed.limit, ...counts }))
+    return json({
+      ok: summary.failed === 0 && !summary.rate_limited,
+      older_than_days: parsed.days,
+      checked: results.length,
+      ...counts,
+      results,
+    })
   } catch (error) {
     console.error(JSON.stringify({ message: 'refresh failed', error: error instanceof Error ? error.message : 'unknown' }))
     return json({ error: 'No se pudo refrescar el catálogo.' }, 502)
   }
 }
-
-
 
 async function handleCastBackfill(_request: Request, env: SecretEnv, _ctx: ExecutionContext): Promise<Response> {
   if (!env.TMDB_READ_TOKEN || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: 'Faltan secretos del Worker.' }, 503)

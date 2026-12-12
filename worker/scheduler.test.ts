@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_ATTEMPTS,
+  MAX_PARTIALS,
+  PARTIAL_GAP_MS,
   MINUTE,
   dayKey,
   isoWeekKey,
@@ -152,10 +154,17 @@ describe('refresco semanal', () => {
     })
   })
 
-  it('las tandas parciales se espacian 15 minutos para dejar sitio al cinema', () => {
+  it('las tandas parciales se espacian 5 minutos: con el cron de 10, una tanda por tick', () => {
+    expect(PARTIAL_GAP_MS).toBe(5 * MINUTE)
     const rows = [...settled('2026-12-07T06:00:00Z', 'weekly_refresh'), run('weekly_refresh', '2026-W50', 'partial', '2026-12-07T06:00:00Z', 1)]
-    expect(planHeavy(at('2026-12-07T06:10:00Z'), rows)).toBeNull()
-    expect(planHeavy(at('2026-12-07T06:20:00Z'), rows)).toMatchObject({ job: 'weekly_refresh', attempt: 2 })
+    expect(planHeavy(at('2026-12-07T06:04:00Z'), rows)).toBeNull()
+    expect(planHeavy(at('2026-12-07T06:10:00Z'), rows)).toMatchObject({ job: 'weekly_refresh', attempt: 2 })
+  })
+
+  it(`deja de lanzar tandas tras ${MAX_PARTIALS} parciales en la semana`, () => {
+    const iso = '2026-12-07T06:00:00Z'
+    const partials = Array.from({ length: MAX_PARTIALS }, () => run('weekly_refresh', '2026-W50', 'partial', iso, 1))
+    expect(planHeavy(at('2026-12-07T20:00:00Z'), [...settled(iso, 'weekly_refresh'), ...partials])).toBeNull()
   })
 })
 
