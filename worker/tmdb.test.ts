@@ -5,6 +5,7 @@ import {
   mapWatchRegion,
   parseIngestBody,
   parseRefreshDays,
+  pickCountry,
   pickEnglishTrailer,
   pickSearchHit,
   planSuggestions,
@@ -132,5 +133,28 @@ describe('bearer', () => {
     expect(readBearer('Basic secreto')).toBeNull()
     await expect(tokenMatches('secreto', 'secreto')).resolves.toBe(true)
     await expect(tokenMatches('otro', 'secreto')).resolves.toBe(false)
+  })
+})
+
+describe('pickCountry', () => {
+  it('prefiere el país de origen y toma su nombre de production_countries', () => {
+    expect(
+      pickCountry({
+        origin_country: ['gb'],
+        production_countries: [
+          { iso_3166_1: 'US', name: 'United States of America' },
+          { iso_3166_1: 'GB', name: 'United Kingdom' },
+        ],
+      }),
+    ).toEqual({ code: 'GB', name: 'United Kingdom' })
+  })
+
+  it('usa el primer país de producción si no hay origen', () => {
+    expect(pickCountry({ production_countries: [{ iso_3166_1: 'FR', name: 'France' }] })).toEqual({ code: 'FR', name: 'France' })
+  })
+
+  it('devuelve vacío si TMDB no da un código válido', () => {
+    expect(pickCountry({})).toEqual({ code: null, name: null })
+    expect(pickCountry({ origin_country: ['XYZ'], production_countries: [{ iso_3166_1: '' }] })).toEqual({ code: null, name: null })
   })
 })

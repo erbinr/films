@@ -36,14 +36,17 @@ export function formatRuntime(minutes: number | null): string | null {
   return `${hours} h ${rest} min`
 }
 
+// IMDb y RT primero; si no hay ninguna, Metacritic; y si tampoco, TMDB.
 export function visibleRatings(movie: {
   imdb_rating: number | null
   rt_score: number | null
+  metascore?: number | null
   tmdb_vote_average: number | null
-}): { imdb: number | null; rt: number | null; tmdb: number | null } {
+}): { imdb: number | null; rt: number | null; metascore: number | null; tmdb: number | null } {
+  const critics = movie.imdb_rating != null || movie.rt_score != null
+  const metascore = !critics && movie.metascore != null && Number.isFinite(movie.metascore) ? movie.metascore : null
   const tmdb = Number.isFinite(movie.tmdb_vote_average) && (movie.tmdb_vote_average ?? 0) > 0 ? movie.tmdb_vote_average : null
-  const fallback = movie.imdb_rating == null && movie.rt_score == null ? tmdb : null
-  return { imdb: movie.imdb_rating, rt: movie.rt_score, tmdb: fallback }
+  return { imdb: movie.imdb_rating, rt: movie.rt_score, metascore, tmdb: critics || metascore != null ? null : tmdb }
 }
 
 export function asNumber(value: unknown): number | null {

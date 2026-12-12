@@ -21,6 +21,7 @@ import {
 } from './cinema-sync'
 import {
   imageUrl,
+  pickCountry,
   pickEnglishTrailer,
   pickSearchHit,
   releaseYear,
@@ -166,6 +167,7 @@ async function enrichListing(token: string, listing: NosListing, budget: Budget)
     imdb_id: imdbId(details.external_ids?.imdb_id),
     imdb_rating: null,
     rt_score: null,
+    metascore: null,
     country_code: country.code,
     country_name: country.name,
     ratings_source: null,
@@ -204,6 +206,7 @@ type CatalogRow = {
   imdb_id: string | null
   imdb_rating: number | null
   rt_score: number | null
+  metascore: number | null
   overview: string | null
   genres: string[]
 }
@@ -244,6 +247,7 @@ function ratingsFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, num
         imdb_id: imdb,
         imdb_rating: hit.imdb_rating,
         rt_score: hit.rt_score,
+        metascore: hit.metascore,
         ratings_source: 'catalog',
         ratings_checked_at: checkedAt,
         ratings_revision: RATINGS_REVISION,
@@ -252,9 +256,11 @@ function ratingsFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, num
 
     let imdbRating = current.imdb_rating
     let rtScore = current.rt_score
+    let metascore = current.metascore ?? null
     if (catalogScores && hit) {
       imdbRating = imdbRating ?? hit.imdb_rating
       rtScore = rtScore ?? hit.rt_score
+      metascore = metascore ?? hit.metascore
     }
     let source: StoredMovie['ratings_source'] = current.ratings_source ?? 'skipped'
 
@@ -267,6 +273,7 @@ function ratingsFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, num
       imdb = imdb ?? scores.imdb_id
       if (scores.imdb != null) imdbRating = scores.imdb
       if (scores.rt != null) rtScore = scores.rt
+      if (scores.metascore != null) metascore = scores.metascore
       source = 'omdb'
     }
 
@@ -290,6 +297,7 @@ function ratingsFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, num
       imdb_id: imdb,
       imdb_rating: imdbRating,
       rt_score: rtScore,
+      metascore,
       ratings_source: source,
       ratings_checked_at: checkedAt,
       ratings_revision: RATINGS_REVISION,
@@ -323,7 +331,7 @@ async function fetchRtSlug(imdb: string): Promise<string | null> {
 }
 
 async function firstOmdbScores(key: string, lookups: OmdbLookup[], budget: Budget): Promise<OmdbScores> {
-  let last: OmdbScores = { imdb: null, rt: null, imdb_id: null }
+  let last: OmdbScores = { imdb: null, rt: null, metascore: null, imdb_id: null }
   for (const lookup of lookups) {
     last = await omdbScores(key, lookup, budget)
     if (last.imdb != null || last.rt != null) return last
@@ -375,15 +383,6 @@ async function tmdbOverview(
   return { overview, genres }
 }
 
-function pickCountry(details: Details): { code: string | null; name: string | null } {
-  const countries = details.production_countries ?? []
-  const origin = (details.origin_country ?? []).find((code) => /^[A-Za-z]{2}$/.test(code))?.toUpperCase()
-  const match = (origin ? countries.find((country) => country.iso_3166_1?.toUpperCase() === origin) : undefined) ?? countries[0]
-  const code = origin ?? match?.iso_3166_1?.toUpperCase() ?? ''
-  if (!/^[A-Z]{2}$/.test(code)) return { code: null, name: null }
-  const name = match?.name?.trim()
-  return { code, name: name || null }
-}
 
 async function loadState(env: FilmsEnv): Promise<SyncState> {
   const row = await readCinemaBill(env, FORUM_MADEIRA.theaterId)
@@ -556,6 +555,7 @@ function normalizeMovie(movie: StoredMovie): StoredMovie {
     imdb_id: imdbId(movie.imdb_id),
     imdb_rating: scoreOrNull(movie.imdb_rating),
     rt_score: scoreOrNull(movie.rt_score),
+    metascore: metascoreOrNull(movie.metascore),
     runtime: movie.runtime === undefined ? undefined : runtimeOf(movie.runtime),
     country_code: typeof movie.country_code === 'string' && /^[A-Z]{2}$/.test(movie.country_code) ? movie.country_code : null,
     country_name: typeof movie.country_name === 'string' && movie.country_name.trim() ? movie.country_name : null,
@@ -566,6 +566,11 @@ function normalizeMovie(movie: StoredMovie): StoredMovie {
     synopsis_source: synopsisSource(movie.synopsis_source),
     genres: Array.isArray(movie.genres) ? movie.genres.filter((genre) => typeof genre === 'string' && genre.trim() !== '') : [],
   }
+}
+
+// Metascore 0-100 entero; cualquier otra cosa cuenta como desconocido.
+function metascoreOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100 ? value : null
 }
 
 // Minutos de TMDB; 0 o valores raros cuentan como desconocido.

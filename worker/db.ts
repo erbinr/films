@@ -25,6 +25,7 @@ type MovieWrite = {
   title_pt: string | null
   title_en: string | null
   year: number | null
+  country_code: string | null
   genres: string[]
   runtime: number | null
   overview: string | null
@@ -36,13 +37,14 @@ type MovieWrite = {
   main_cast?: MainCastMember[]
   imdb_rating?: number
   rt_score?: number
+  metascore?: number
   watch_providers?: Record<string, TmdbRegion>
 }
 
 export async function upsertMovie(
   env: FilmsEnv,
   draft: MovieDraft,
-  ratings: { imdb_rating?: number; rt_score?: number },
+  ratings: { imdb_rating?: number; rt_score?: number; metascore?: number },
 ): Promise<StoredMovie> {
   const row: MovieWrite = {
     tmdb_id: draft.tmdb_id,
@@ -54,6 +56,7 @@ export async function upsertMovie(
     title_pt: draft.title_pt,
     title_en: draft.title_en,
     year: draft.year,
+    country_code: draft.country_code,
     genres: draft.genres,
     runtime: draft.runtime,
     overview: draft.overview,
@@ -67,6 +70,7 @@ export async function upsertMovie(
   }
   if (ratings.imdb_rating != null) row.imdb_rating = ratings.imdb_rating
   if (ratings.rt_score != null) row.rt_score = ratings.rt_score
+  if (ratings.metascore != null) row.metascore = ratings.metascore
   const rows = await rest<StoredMovie[]>(env, 'films_movies?on_conflict=tmdb_id', {
     method: 'POST',
     headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
@@ -340,11 +344,11 @@ export async function readCinemaBill(env: FilmsEnv, theaterId: string): Promise<
 export async function readCatalogRatings(
   env: FilmsEnv,
 ): Promise<
-  Map<number, { imdb_id: string | null; imdb_rating: number | null; rt_score: number | null; overview: string | null; genres: string[] }>
+  Map<number, { imdb_id: string | null; imdb_rating: number | null; rt_score: number | null; metascore: number | null; overview: string | null; genres: string[] }>
 > {
   const found = new Map<
     number,
-    { imdb_id: string | null; imdb_rating: number | null; rt_score: number | null; overview: string | null; genres: string[] }
+    { imdb_id: string | null; imdb_rating: number | null; rt_score: number | null; metascore: number | null; overview: string | null; genres: string[] }
   >()
   const rows = await rest<
     Array<{
@@ -352,22 +356,25 @@ export async function readCatalogRatings(
       imdb_id: string | null
       imdb_rating: number | string | null
       rt_score: number | string | null
+      metascore: number | string | null
       overview: string | null
       genres: string[] | null
     }>
   >(
     env,
-    'films_movies?select=tmdb_id,imdb_id,imdb_rating,rt_score,overview,genres&tmdb_id=not.is.null&limit=500',
+    'films_movies?select=tmdb_id,imdb_id,imdb_rating,rt_score,metascore,overview,genres&tmdb_id=not.is.null&limit=500',
     { method: 'GET' },
   )
   for (const row of rows) {
     if (typeof row.tmdb_id !== 'number') continue
     const imdb = typeof row.imdb_rating === 'number' ? row.imdb_rating : row.imdb_rating == null ? null : Number(row.imdb_rating)
     const rt = typeof row.rt_score === 'number' ? row.rt_score : row.rt_score == null ? null : Number(row.rt_score)
+    const meta = row.metascore == null ? null : Number(row.metascore)
     found.set(row.tmdb_id, {
       imdb_id: typeof row.imdb_id === 'string' ? row.imdb_id : null,
       imdb_rating: imdb != null && Number.isFinite(imdb) ? imdb : null,
       rt_score: rt != null && Number.isFinite(rt) ? rt : null,
+      metascore: meta != null && Number.isInteger(meta) && meta >= 0 && meta <= 100 ? meta : null,
       overview: typeof row.overview === 'string' && row.overview.trim() ? row.overview.trim() : null,
       genres: Array.isArray(row.genres) ? row.genres.filter((genre): genre is string => typeof genre === 'string' && genre.trim() !== '') : [],
     })

@@ -420,3 +420,19 @@ export async function mapPool<T, R>(
   await Promise.all(workers)
   return results
 }
+
+export type TmdbCountrySource = {
+  production_countries?: { iso_3166_1?: string; name?: string }[]
+  origin_country?: string[]
+}
+
+// País de producción principal: el de origen si TMDB lo da; si no, el primero de producción.
+export function pickCountry(details: TmdbCountrySource): { code: string | null; name: string | null } {
+  const countries = details.production_countries ?? []
+  const origin = (details.origin_country ?? []).find((code) => /^[A-Za-z]{2}$/.test(code))?.toUpperCase()
+  const match = (origin ? countries.find((country) => country.iso_3166_1?.toUpperCase() === origin) : undefined) ?? countries[0]
+  const code = origin ?? match?.iso_3166_1?.toUpperCase() ?? ''
+  if (!/^[A-Z]{2}$/.test(code)) return { code: null, name: null }
+  const name = match?.name?.trim()
+  return { code, name: name || null }
+}

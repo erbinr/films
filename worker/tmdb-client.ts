@@ -2,6 +2,7 @@ import {
   TMDB_API,
   imageUrl,
   mapWatchRegion,
+  pickCountry,
   pickEnglishTrailer,
   pickMainCast,
   pickSearchHit,
@@ -10,6 +11,7 @@ import {
   type AvailabilityDraft,
   type MainCastMember,
   type TmdbCastCredit,
+  type TmdbCountrySource,
   type TmdbRegion,
   type TmdbSearchMovie,
   type TmdbTranslation,
@@ -26,6 +28,7 @@ export type MovieDraft = {
   title_pt: string | null
   title_en: string | null
   year: number | null
+  country_code: string | null
   genres: string[]
   runtime: number | null
   overview: string | null
@@ -40,7 +43,7 @@ export type MovieDraft = {
 }
 
 type CrewCredit = { job?: string; name?: string }
-type DetailsResponse = {
+type DetailsResponse = TmdbCountrySource & {
   id?: number
   title?: string
   original_title?: string
@@ -142,6 +145,7 @@ export async function loadMovieDraft(token: string, tmdbId: number): Promise<Mov
     title_pt: titles.pt,
     title_en: titles.en,
     year: releaseYear(details.release_date),
+    country_code: pickCountry(details).code,
     genres: (details.genres ?? []).map((genre) => genre.name).filter((name): name is string => Boolean(name)),
     runtime: details.runtime && details.runtime > 0 ? details.runtime : null,
     overview: details.overview?.trim() ? details.overview.trim() : null,

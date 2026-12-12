@@ -36,7 +36,13 @@ type CinemaMovie = Pick<
   | 'tmdb_vote_average'
   | 'imdb_rating'
   | 'rt_score'
-> & { tmdb_id?: number | null; runtime?: number | null; country_code?: string | null; country_name?: string | null }
+> & {
+  tmdb_id?: number | null
+  runtime?: number | null
+  country_code?: string | null
+  country_name?: string | null
+  metascore?: number | null
+}
 
 type Film = {
   nos_id: string
@@ -153,11 +159,12 @@ function CinemaFeature({ film, today, now, cinemaName }: { film: Film; today: st
   const facts = {
     year: film.year ?? known?.year ?? null,
     runtime: movie?.runtime ?? known?.runtime ?? null,
-    country_code: movie?.country_code ?? null,
+    country_code: movie?.country_code ?? known?.country_code ?? null,
   }
   const scores = {
     imdb_rating: movie?.imdb_rating ?? known?.imdb_rating ?? null,
     rt_score: movie?.rt_score ?? known?.rt_score ?? null,
+    metascore: movie?.metascore ?? known?.metascore ?? null,
     tmdb_vote_average: movie?.tmdb_vote_average ?? known?.tmdb_vote_average ?? null,
   }
 

@@ -22,15 +22,15 @@ export async function ingestMovies(env: FilmsEnv & { TMDB_READ_TOKEN: string; OM
       if (!draft.imdb_id && input.imdb_id) draft.imdb_id = input.imdb_id
       let imdb = input.imdb_rating
       let rt = input.rt_score
-      if (imdb == null || rt == null) {
-        const scores = await fetchOmdbScores(env.OMDB_API_KEY, draft)
-        if (imdb == null) imdb = scores.imdb ?? undefined
-        if (rt == null) rt = scores.rt ?? undefined
-        if (!draft.imdb_id && scores.imdb_id) draft.imdb_id = scores.imdb_id
-      }
+      // OMDb siempre: además de IMDb/RT trae el Metascore, que nadie aporta al ingestar.
+      const scores = await fetchOmdbScores(env.OMDB_API_KEY, draft)
+      if (imdb == null) imdb = scores.imdb ?? undefined
+      if (rt == null) rt = scores.rt ?? undefined
+      if (!draft.imdb_id && scores.imdb_id) draft.imdb_id = scores.imdb_id
       const stored = await upsertMovie(env, draft, {
         imdb_rating: imdb,
         rt_score: rt,
+        metascore: scores.metascore ?? undefined,
       })
       const date = input.suggestion_date ?? body.mark_as_suggestion_for
       return {
