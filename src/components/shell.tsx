@@ -1,111 +1,145 @@
-import { BookmarkIcon, CheckIcon, ClapperboardIcon, ListIcon, SparklesIcon, TicketIcon } from 'lucide-react'
+import { HouseIcon, LayoutGridIcon, LibraryBigIcon, UserRoundIcon, type LucideIcon } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
+import { useCatalog } from '@/catalog/catalog-context'
 import { usePrefs } from '@/prefs/prefs-context'
-import { AccountChip } from '@/components/account-chip'
-import { AvailabilityAlerts } from '@/components/availability-alerts'
 import { Logo } from '@/components/logo'
 import { OfflineNotice } from '@/components/offline-notice'
+import { Snowfall, SnowCap } from '@/components/season'
+import { Splash } from '@/components/splash'
 import { TmdbNotice } from '@/components/tmdb-notice'
+import { todayInLisbon } from '@/lib/format'
 import { scrollViewToTop } from '@/lib/scroll'
+import { isSnowSeason } from '@/lib/season'
+import type { SessionUser } from '@/lib/types'
 import { cn } from 'cn'
 
-const links = [
-  { to: '/', label: 'Hoy', icon: SparklesIcon, end: true },
-  { to: '/catalogo', label: 'Catálogo', icon: ClapperboardIcon, end: false },
-  { to: '/cinema', label: 'Cinema', icon: TicketIcon, end: false },
-  { to: '/vistas', label: 'Vistas', icon: CheckIcon, end: false },
-  { to: '/para-ver', label: 'Para ver', icon: BookmarkIcon, end: false },
-  { to: '/listas', label: 'Listas', icon: ListIcon, end: false },
+type Section = { to: string; label: string; icon: LucideIcon; match: string[] }
+
+// Tres pestañas y el perfil. Cine vive dentro de Hoy; Vistas, Para ver, Mis listas y el Recuento, dentro de Listas.
+const sections: Section[] = [
+  { to: '/', label: 'Hoy', icon: HouseIcon, match: ['/', '/cinema'] },
+  { to: '/catalogo', label: 'Catálogo', icon: LayoutGridIcon, match: ['/catalogo', '/pelicula', '/persona'] },
+  { to: '/para-ver', label: 'Listas', icon: LibraryBigIcon, match: ['/para-ver', '/vistas', '/listas', '/recuento'] },
 ]
+
+function isSectionActive(pathname: string, match: string[]): boolean {
+  return match.some((path) => (path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`)))
+}
 
 export function Shell() {
   const { user } = useAuth()
-  const { country, regionStatus } = usePrefs()
+  const { regionStatus } = usePrefs()
+  const catalog = useCatalog()
   const location = useLocation()
-  const loginHref = `/login?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`
-  const nav = country === 'PT' ? links : links.filter((link) => link.to !== '/cinema')
+  const snow = isSnowSeason(todayInLisbon())
+  const profileActive = location.pathname === '/ajustes'
 
   return (
     <div className="min-h-dvh">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border/80 bg-[var(--sala)]/90 px-4 py-6 backdrop-blur md:flex">
-        <Wordmark />
+      <Splash loading={catalog.loading} />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border/60 bg-[var(--sala)] px-4 py-6 md:flex">
+        <Link to="/" className="flex items-center gap-3 px-2" aria-label="Films, ir a Hoy">
+          <Logo className="size-11" />
+          <span className="font-serif text-3xl leading-none font-semibold text-[var(--cream)]">Films</span>
+        </Link>
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label="Secciones">
-          {nav.map((link) => (
-            <NavItem key={link.to} {...link} />
+          {sections.map((section) => (
+            <SideItem key={section.to} section={section} pathname={location.pathname} />
           ))}
         </nav>
-        <div className="space-y-3 border-t border-border/80 pt-4">
+        <div className="space-y-3 border-t border-border/60 pt-4">
           {user?.demo && <p className="text-xs text-[var(--accent)]">Catálogo de ejemplo, solo en este navegador.</p>}
-          <AvailabilityAlerts />
           {regionStatus?.status === 'pending' && (
             <p className="text-xs text-muted-foreground">
               Preparando disponibilidad ({regionStatus.movies_done}/{regionStatus.movies_total}).
             </p>
           )}
-          {user ? (
-            <AccountChip user={user} />
-          ) : (
-            <Link to={loginHref} className="inline-flex min-h-11 items-center text-sm text-[var(--accent)]">
-              Iniciar sesión
-            </Link>
-          )}
+          <Link
+            to="/ajustes"
+            className={cn(
+              'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm',
+              profileActive ? 'bg-[var(--butaca)] text-[var(--cream)]' : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
+            )}
+          >
+            <Avatar user={user} active={profileActive} />
+            {user ? user.name : 'Perfil'}
+          </Link>
         </div>
       </aside>
       <div className="w-full md:pl-60">
-        <header className="sticky top-0 z-20 flex w-full items-center justify-between border-b border-border/60 bg-[var(--sala)]/85 px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur md:hidden">
-          <Wordmark compact />
-          <div className="flex items-center gap-2">
-            <AvailabilityAlerts />
-            {user ? (
-              <AccountChip user={user} />
-            ) : (
-              <Link to={loginHref} className="text-sm text-[var(--accent)]">
-                Iniciar sesión
-              </Link>
-            )}
-          </div>
+        <header className="sticky top-0 z-20 flex h-12 w-full items-center justify-center bg-[var(--sala)]/90 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
+          <Link to="/" aria-label="Films, ir a Hoy" onClick={(event) => stayAndScroll(event, location.pathname, '/')}>
+            <Logo className="size-8" />
+          </Link>
         </header>
         <OfflineNotice />
-        <Outlet />
+        <main>
+          <Outlet />
+        </main>
         <TmdbNotice />
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-[var(--sala)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Secciones">
-        <ul className={`grid ${nav.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
-          {nav.map((link) => (
-            <li key={link.to}>
-              <NavLink
-                to={link.to}
-                end={link.end}
-                onClick={(event) => stayAndScroll(event, location.pathname, link.to)}
-                className={({ isActive }) =>
-                  cn(
-                    'flex min-h-[4.25rem] flex-col items-center justify-center gap-1 px-1 text-xs tracking-wide',
-                    isActive ? 'text-[var(--accent)]' : 'text-muted-foreground',
-                  )
-                }
-              >
-                <link.icon className="size-5" />
-                {link.label}
-              </NavLink>
-            </li>
-          ))}
+      {snow && <Snowfall />}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-[#15110d]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        aria-label="Secciones"
+      >
+        {snow && <SnowCap />}
+        <ul className="grid grid-cols-4">
+          {sections.map((section) => {
+            const active = isSectionActive(location.pathname, section.match)
+            return (
+              <li key={section.to}>
+                <NavLink
+                  to={section.to}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={(event) => stayAndScroll(event, location.pathname, section.to)}
+                  className={cn(
+                    'flex min-h-[4.25rem] flex-col items-center justify-center gap-1 px-1 text-[11px]',
+                    active ? 'text-[var(--cream)]' : 'text-muted-foreground',
+                  )}
+                >
+                  <section.icon
+                    className={cn('size-[22px]', active && 'text-[var(--accent)]')}
+                    strokeWidth={1.75}
+                    fill={active ? 'currentColor' : 'none'}
+                    fillOpacity={active ? 0.25 : 0}
+                  />
+                  {section.label}
+                </NavLink>
+              </li>
+            )
+          })}
+          <li>
+            <NavLink
+              to="/ajustes"
+              aria-current={profileActive ? 'page' : undefined}
+              className={cn(
+                'flex min-h-[4.25rem] flex-col items-center justify-center gap-1 px-1 text-[11px]',
+                profileActive ? 'text-[var(--cream)]' : 'text-muted-foreground',
+              )}
+            >
+              <Avatar user={user} active={profileActive} />
+              Perfil
+            </NavLink>
+          </li>
         </ul>
       </nav>
     </div>
   )
 }
 
-function Wordmark({ compact = false }: { compact?: boolean }) {
-  return (
-    <Link to="/" className={compact ? 'flex items-center gap-2' : 'flex items-center gap-3'}>
-      <Logo className={compact ? 'size-8' : 'size-11'} />
-      <span>
-        <p className="font-serif text-3xl leading-none text-[var(--cream)]">Films</p>
-        {!compact && <p className="mt-0.5 text-xs text-[var(--accent)]">Sala</p>}
+function Avatar({ user, active }: { user: SessionUser | null; active: boolean }) {
+  const ring = active ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--sala)]' : ''
+  if (user?.avatarUrl) return <img src={user.avatarUrl} alt="" className={cn('size-6 rounded-full object-cover', ring)} />
+  if (user) {
+    return (
+      <span className={cn('grid size-6 place-items-center rounded-full bg-[var(--palco)] text-[11px] font-semibold text-[var(--cream)]', ring)}>
+        {user.name.slice(0, 1).toUpperCase()}
       </span>
-    </Link>
-  )
+    )
+  }
+  return <UserRoundIcon className={cn('size-[22px]', active && 'text-[var(--accent)]')} strokeWidth={1.75} />
 }
 
 function stayAndScroll(event: { preventDefault: () => void }, pathname: string, to: string) {
@@ -114,22 +148,20 @@ function stayAndScroll(event: { preventDefault: () => void }, pathname: string, 
   scrollViewToTop()
 }
 
-function NavItem({ to, label, icon: Icon, end }: { to: string; label: string; icon: typeof SparklesIcon; end: boolean }) {
-  const location = useLocation()
+function SideItem({ section, pathname }: { section: Section; pathname: string }) {
+  const active = isSectionActive(pathname, section.match)
   return (
     <NavLink
-      to={to}
-      end={end}
-      onClick={(event) => stayAndScroll(event, location.pathname, to)}
-      className={({ isActive }) =>
-        cn(
-          'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm',
-          isActive ? 'bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] text-[var(--accent)]' : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
-        )
-      }
+      to={section.to}
+      aria-current={active ? 'page' : undefined}
+      onClick={(event) => stayAndScroll(event, pathname, section.to)}
+      className={cn(
+        'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm',
+        active ? 'bg-[var(--butaca)] text-[var(--cream)]' : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
+      )}
     >
-      <Icon className="size-4" />
-      {label}
+      <section.icon className={cn('size-5', active && 'text-[var(--accent)]')} strokeWidth={1.75} />
+      {section.label}
     </NavLink>
   )
 }

@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { BookmarkIcon, CheckIcon, EllipsisIcon, EyeOffIcon, PlusIcon, StarIcon } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
-import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
-import { useCompanions } from '@/catalog/use-companions'
-import { RateSheet } from '@/components/rate-sheet'
-import { SignInPrompt } from '@/components/sign-in-prompt'
+import { useMarkActions } from '@/components/use-mark-actions'
+import { formatRating } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,47 +17,37 @@ import { Label } from '@/components/ui/label'
 import { cn } from 'cn'
 
 export function MovieActions({ movieId, compact = false }: { movieId: string; compact?: boolean }) {
-  const { user } = useAuth()
   const catalog = useCatalog()
-  const status = catalog.statusFor(movieId)
+  const { status, requireUser, toggleWatchlist, openRate, elements } = useMarkActions(movieId)
   const [open, setOpen] = useState(false)
-  const [rateOpen, setRateOpen] = useState(false)
-  const [needLogin, setNeedLogin] = useState(false)
   const [name, setName] = useState('')
-  const movie = catalog.movieFor(movieId) ?? null
-  const companions = useCompanions(movieId)
-  const together = status?.status !== 'watched' ? companions : null
-
-  function requireUser(action: () => void) {
-    if (!user) {
-      setNeedLogin(true)
-      return
-    }
-    action()
-  }
+  const watched = status?.status === 'watched'
 
   return (
     <>
       <div className={cn('flex flex-wrap items-center gap-2', compact && 'gap-1.5')}>
+        {/* Una vista no se ofrece como Para ver: su único estado es Vista con su nota. */}
+        {!watched && (
+          <Button
+            type="button"
+            variant={status?.status === 'watchlist' ? 'secondary' : 'outline'}
+            className="h-11"
+            aria-pressed={status?.status === 'watchlist'}
+            onClick={toggleWatchlist}
+          >
+            <BookmarkIcon fill={status?.status === 'watchlist' ? 'currentColor' : 'none'} />
+            Para ver
+          </Button>
+        )}
         <Button
           type="button"
-          variant={status?.status === 'watchlist' ? 'default' : 'outline'}
+          variant={watched ? 'secondary' : 'outline'}
           className="h-11"
-          aria-pressed={status?.status === 'watchlist'}
-          onClick={() => requireUser(() => void catalog.setStatus(movieId, status?.status === 'watchlist' ? null : 'watchlist'))}
-        >
-          <BookmarkIcon />
-          Para ver
-        </Button>
-        <Button
-          type="button"
-          variant={status?.status === 'watched' ? 'default' : 'outline'}
-          className="h-11"
-          aria-pressed={status?.status === 'watched'}
-          onClick={() => requireUser(() => setRateOpen(true))}
+          aria-pressed={watched}
+          onClick={openRate}
         >
           <CheckIcon />
-          {status?.status === 'watched' && status.rating != null ? `Vista, ${status.rating}/10` : 'Vista'}
+          {watched && status?.rating != null ? `Vista, ${formatRating(status.rating)}` : 'Vista'}
         </Button>
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
@@ -73,15 +61,15 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
               sideOffset={6}
               className="z-50 min-w-52 rounded-xl border border-border bg-[var(--butaca)] p-1 text-sm shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0"
             >
-              {status?.status === 'watched' && (
-                <MenuItem onSelect={() => setRateOpen(true)}>
+              {watched && (
+                <MenuItem onSelect={openRate}>
                   <StarIcon className="size-4" />
                   Cambiar tu nota
                 </MenuItem>
               )}
               <MenuItem onSelect={() => requireUser(() => setOpen(true))}>
                 <PlusIcon className="size-4" />
-                Añadir a una lista
+                Agregar a una lista
               </MenuItem>
               <MenuItem
                 onSelect={() =>
@@ -100,7 +88,7 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-serif text-2xl">Añadir a una lista</DialogTitle>
+            <DialogTitle className="font-serif text-2xl">Agregar a una lista</DialogTitle>
             <DialogDescription>Las listas son tuyas. Nadie más las ve.</DialogDescription>
           </DialogHeader>
           <ul className="max-h-64 space-y-2 overflow-auto">
@@ -150,23 +138,7 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
           </form>
         </DialogContent>
       </Dialog>
-      <RateSheet
-        open={rateOpen}
-        onOpenChange={setRateOpen}
-        movie={movie}
-        initial={status?.rating ?? 7}
-        alreadyWatched={status?.status === 'watched'}
-        together={together}
-        onSave={(rating, withIds, watchedOn) => {
-          void catalog.markWatched(movieId, rating, { together: withIds, watch: watchedOn ? { watchedOn } : null })
-          setRateOpen(false)
-        }}
-        onClear={() => {
-          void catalog.setStatus(movieId, null)
-          setRateOpen(false)
-        }}
-      />
-      <SignInPrompt open={needLogin} onOpenChange={setNeedLogin} />
+      {elements}
     </>
   )
 }

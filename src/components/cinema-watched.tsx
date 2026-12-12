@@ -40,7 +40,7 @@ export function CinemaWatched({
       body: JSON.stringify({ tmdb_id: tmdbId }),
     })
     const body = (await response.json().catch(() => ({}))) as { movie?: { id: string }; error?: string }
-    if (!response.ok || !body.movie?.id) throw new Error(body.error || 'No se pudo añadir la película a Films.')
+    if (!response.ok || !body.movie?.id) throw new Error(body.error || 'No se pudo agregar la película a Films.')
     return body.movie.id
   }
 

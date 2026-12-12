@@ -75,12 +75,12 @@ export function ExternalSearch({
         body: JSON.stringify({ tmdb_id: hit.tmdb_id }),
       })
       const body = (await response.json()) as { movie?: { id: string }; error?: string }
-      if (!response.ok || !body.movie?.id) throw new Error(body.error || 'No se pudo añadir.')
+      if (!response.ok || !body.movie?.id) throw new Error(body.error || 'No se pudo agregar.')
       onAdded()
       onOpenChange(false)
       navigate(`/pelicula/${body.movie.id}`)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No se pudo añadir.')
+      setError(caught instanceof Error ? caught.message : 'No se pudo agregar.')
     } finally {
       setAdding(null)
     }
@@ -91,7 +91,7 @@ export function ExternalSearch({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-serif text-2xl">Buscar fuera</DialogTitle>
-          <DialogDescription>La búsqueda va al Worker y a TMDB. Puedes añadir la ficha completa a Films.</DialogDescription>
+          <DialogDescription>La búsqueda va al Worker y a TMDB. Puedes agregar la ficha completa a Films.</DialogDescription>
         </DialogHeader>
         <form
           className="flex gap-2"
@@ -134,7 +134,7 @@ export function ExternalSearch({
                   disabled={adding === hit.tmdb_id}
                   onClick={() => void add(hit)}
                 >
-                  {hit.in_catalog ? 'Ya está en Films' : adding === hit.tmdb_id ? 'Añadiendo…' : 'Añadir a Films'}
+                  {hit.in_catalog ? 'Ya está en Films' : adding === hit.tmdb_id ? 'Agregando…' : 'Agregar a Films'}
                 </Button>
               </div>
             </li>

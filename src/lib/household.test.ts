@@ -66,7 +66,7 @@ describe('householdNote', () => {
     const [entry] = householdWatchlist([row(ME, 'a', 'watched')], [row(PARTNER, 'a', 'watchlist')], ME)
     expect(householdNote(entry, ME)).toBe('La quiere ver la otra persona, tú ya la viste')
     const [both] = householdWatchlist([row(ME, 'b', 'watchlist')], [row(PARTNER, 'b', 'watchlist')], ME)
-    expect(householdNote(both, ME)).toBe('La queréis ver los dos')
+    expect(householdNote(both, ME)).toBe('La quieren ver los dos')
   })
 })
 
@@ -84,7 +84,7 @@ describe('nombres del hogar', () => {
     const [entry] = householdWatchlist([row(ME, 'a', 'watched')], [row(PARTNER, 'a', 'watchlist')], ME)
     expect(householdNote(entry, ME, nameOf)).toBe('La quiere ver Vane, tú ya la viste')
     const [both] = householdWatchlist([row(ME, 'b', 'watchlist')], [row(PARTNER, 'b', 'watchlist')], ME)
-    expect(householdNote(both, ME, nameOf)).toBe('La queréis ver tú y Vane')
+    expect(householdNote(both, ME, nameOf)).toBe('La quieren ver tú y Vane')
     expect(partnerStatusNote([{ ...row(PARTNER, 'a', 'watched'), rating: 9 }], nameOf)).toBe('Vane la vio y le puso un 9.')
   })
 })

@@ -49,7 +49,7 @@ export function RateSheet({
     }
   }, [open, initial, alreadyWatched, venue])
 
-  const seenLabel = venue === 'cinema' ? 'La vi en el cine' : alreadyWatched ? 'La he vuelto a ver' : 'La vi'
+  const seenLabel = venue === 'cinema' ? 'La vi en el cine' : alreadyWatched ? 'La volví a ver' : 'La vi'
 
   const tone = (value - 1) / 9
   const title = movie ? primaryTitle(movie) : 'Tu nota'

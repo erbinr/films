@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { cn } from 'cn'
 import { formatEuro } from '@/lib/format'
 import { nativeWatchUrl } from '@/lib/deep-links'
-import { PROVIDERS, TYPE_LABEL, orderOffers, providerLabel } from '@/lib/providers'
+import { TYPE_LABEL, orderOffers, providerLabel } from '@/lib/providers'
 import { usePrefs } from '@/prefs/prefs-context'
 import { primaryTitle } from '@/components/movie-titles'
 import type { Availability, MovieDetails } from '@/lib/types'
@@ -45,25 +45,24 @@ export function ProviderBadges({
             href={href}
             target="_blank"
             rel="noreferrer noopener"
-            className={cn(
-              'inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide',
-              PROVIDERS[row.provider]?.className ?? 'bg-secondary text-secondary-foreground',
-            )}
+            className={tagClass(row)}
           >
-            {label}
-            {row.type !== 'subscription' ? ` · ${priceOrType(row)}` : ''}
-            <span className="ml-1 font-medium opacity-90">Ver</span>
+            <span>{row.type === 'subscription' ? 'Ver' : 'Comprar'}</span>
+            <span className="font-normal opacity-80">
+              {label}
+              {row.type !== 'subscription' ? ` · ${priceOrType(row)}` : ''}
+            </span>
           </a>
         ) : (
           <span
             key={row.id}
-            className={cn(
-              'inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide',
-              PROVIDERS[row.provider]?.className ?? 'bg-secondary text-secondary-foreground',
-            )}
+            className={tagClass(row)}
           >
-            {label}
-            {row.type !== 'subscription' ? ` · ${priceOrType(row)}` : ''}
+            <span>{row.type === 'subscription' ? 'Ver' : 'Comprar'}</span>
+            <span className="font-normal opacity-80">
+              {label}
+              {row.type !== 'subscription' ? ` · ${priceOrType(row)}` : ''}
+            </span>
           </span>
         )
       })}
@@ -71,12 +70,20 @@ export function ProviderBadges({
         <button
           type="button"
           onClick={() => setExpanded(true)}
-          className="inline-flex items-center rounded-full px-2 py-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          className="inline-flex h-6 items-center px-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           {local.length - 1 === 1 ? 'y 1 opción más' : `y ${local.length - 1} opciones más`}
         </button>
       )}
     </div>
+  )
+}
+
+// Lenguaje Sala: «Ver» en ámbar si está en una suscripción; «Comprar» con borde si solo se alquila o compra.
+function tagClass(row: Availability): string {
+  return cn(
+    'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-semibold',
+    row.type === 'subscription' ? 'bg-[var(--accent)] text-[var(--primary-foreground)]' : 'border border-[var(--acomodador)] text-[var(--cream)]',
   )
 }
 

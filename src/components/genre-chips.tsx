@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { genreLabel } from '@/lib/genres'
 
 export function GenreChips({ genres, dense = false }: { genres: string[]; dense?: boolean }) {
   if (genres.length === 0) return null
@@ -10,11 +11,11 @@ export function GenreChips({ genres, dense = false }: { genres: string[]; dense?
             to={`/catalogo?genre=${encodeURIComponent(genre)}`}
             className={
               dense
-                ? 'inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] px-1.5 py-0.5 text-[11px] leading-4 text-[var(--accent)]'
-                : 'inline-flex min-h-7 items-center rounded-full border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] px-2.5 text-xs text-[var(--accent)]'
+                ? 'inline-flex items-center rounded-full bg-[var(--butaca)] px-2 py-0.5 text-[11px] leading-4 text-muted-foreground hover:text-foreground'
+                : 'inline-flex min-h-8 items-center rounded-full bg-[var(--butaca)] px-3 text-xs text-muted-foreground hover:text-foreground'
             }
           >
-            {genre}
+            {genreLabel(genre)}
           </Link>
         </li>
       ))}

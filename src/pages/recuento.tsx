@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
+import { ListasTabs } from '@/components/listas-tabs'
 import { MovieCard } from '@/components/movie-card'
 import { usePrefs } from '@/prefs/prefs-context'
 import { buildRecuento, recuentoPeriods } from '@/lib/recuento'
@@ -26,9 +27,10 @@ export function RecuentoPage() {
 
   return (
     <div className="px-3 py-4 md:px-10 md:py-6">
-      <h1 className="font-serif text-4xl">Recuento</h1>
-      <p className="mt-2 max-w-lg text-muted-foreground">
-        Lo que habéis visto este año. Si estáis en el mismo hogar, también sale lo que os gusta a los dos.
+      <h1 className="sr-only">Recuento</h1>
+      <ListasTabs />
+      <p className="mt-5 max-w-lg text-muted-foreground">
+        Lo que vieron este año. Si están en el mismo hogar, también sale lo que les gusta a los dos.
       </p>
       {periods.length > 1 && (
         <div className="mt-4 flex gap-2">
@@ -59,7 +61,7 @@ export function RecuentoPage() {
             </p>
           )}
           {mine.top.length > 0 && (
-            <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="mt-6 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {mine.top.map((row) => (
                 <MovieCard key={row.movie.id} movie={row.movie} reason={`Tu nota ${row.rating}/10`} />
               ))}
@@ -72,14 +74,14 @@ export function RecuentoPage() {
           <h2 className="font-serif text-3xl">Para los dos</h2>
           {sharedList.length === 0 && sharedLoved.length === 0 ? (
             <p className="mt-3 max-w-lg text-muted-foreground">
-              Cuando los dos la tengáis en Para ver, o la hayáis puntuado con un 8 o más, aparecerá aquí.
+              Cuando los dos la tengan en Para ver, o la hayan calificado con 8 o más, aparecerá aquí.
             </p>
           ) : (
             <>
               {sharedList.length > 0 && (
                 <div className="mt-6">
                   <h3 className="text-sm font-medium text-muted-foreground">En las dos listas</h3>
-                  <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+                  <div className="mt-4 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                     {sharedList.map((movie) => (
                       <MovieCard key={movie.id} movie={movie} />
                     ))}
@@ -88,8 +90,8 @@ export function RecuentoPage() {
               )}
               {sharedLoved.length > 0 && (
                 <div className="mt-8">
-                  <h3 className="text-sm font-medium text-muted-foreground">Os gustó a los dos</h3>
-                  <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+                  <h3 className="text-sm font-medium text-muted-foreground">Les gustó a los dos</h3>
+                  <div className="mt-4 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                     {sharedLoved.map((movie) => (
                       <MovieCard key={movie.id} movie={movie} />
                     ))}

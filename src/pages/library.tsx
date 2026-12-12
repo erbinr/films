@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
+import { ListasTabs } from '@/components/listas-tabs'
 import { MovieCard } from '@/components/movie-card'
 import { SignInPrompt } from '@/components/sign-in-prompt'
 import { Button } from '@/components/ui/button'
@@ -31,10 +31,8 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
   if (!user) {
     return (
       <div className="px-3 py-4 md:px-10 md:py-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-serif text-4xl">{title}</h1>
-        <Link to="/recuento" className="text-sm text-[var(--gold)]">Recuento y para los dos</Link>
-      </div>
+      <h1 className="sr-only">{title}</h1>
+      <ListasTabs />
         <p className="mt-3 max-w-md text-muted-foreground">Inicia sesión para guardar lo que ves y lo que quieres ver.</p>
         <Button type="button" className="mt-6 h-11" onClick={() => setNeedLogin(true)}>
           Inicia sesión para guardar
@@ -54,10 +52,8 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
 
   return (
     <div className="px-3 py-4 md:px-10 md:py-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-serif text-4xl">{title}</h1>
-        <Link to="/recuento" className="text-sm text-[var(--gold)]">Recuento y para los dos</Link>
-      </div>
+      <h1 className="sr-only">{title}</h1>
+      <ListasTabs />
       {shared && (
         <div role="group" aria-label="Qué lista ver" className="mt-4 inline-flex rounded-full border border-border p-1 text-sm">
           {(
@@ -84,7 +80,7 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
       )}
       {ours && movies.length > 0 && (
         <p className="mt-3 max-w-xl text-sm text-muted-foreground">
-          Lo que cualquiera del hogar quiere ver, sin repetir. Desaparece cuando la habéis visto todos.
+          Lo que cualquiera del hogar quiere ver, sin repetir. Desaparece cuando la hayan visto todos.
         </p>
       )}
       {movies.length === 0 ? (
@@ -92,11 +88,11 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
           {status === 'watched'
             ? 'Todavía no has marcado ninguna como vista.'
             : ours
-              ? 'Nadie del hogar tiene nada pendiente. Desde el catálogo, pulsa Para ver.'
-              : 'La lista de espera está vacía. Desde el catálogo, pulsa Para ver.'}
+              ? 'Nadie del hogar tiene nada pendiente. Desde el catálogo, toca el marcalibros de un póster.'
+              : 'Para ver está vacía. Desde el catálogo, toca el marcalibros de un póster.'}
         </p>
       ) : (
-        <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {movies.map((movie) => {
             const row = catalog.statusFor(movie.id)
             const available = isAvailableInCountry(movie, country)

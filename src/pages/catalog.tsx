@@ -1,3 +1,5 @@
+import { genreLabel } from '@/lib/genres'
+import { Dice5Icon } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
@@ -71,9 +73,10 @@ export function CatalogPage() {
         <button
           type="button"
           onClick={() => setSorteoOpen(true)}
-          className="h-11 rounded-full bg-[var(--accent)] px-4 text-sm text-[#1a140c]"
+          className="inline-flex h-11 items-center gap-2 rounded-[14px] bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--primary-foreground)]"
         >
-          🎲 Sorteo de hoy
+          <Dice5Icon className="size-[18px]" strokeWidth={1.75} />
+          Sorteo
         </button>
       </div>
       <div className="mt-4 flex gap-2">
@@ -134,7 +137,7 @@ export function CatalogPage() {
             <option value="">Todos</option>
             {genres.map((genre) => (
               <option key={genre} value={genre}>
-                {genre}
+                {genreLabel(genre)}
               </option>
             ))}
           </FilterSelect>
@@ -186,7 +189,7 @@ export function CatalogPage() {
           )}
         </div>
       ) : (
-        <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="mt-8 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {visible.map((movie) => (
             <MovieCard key={movie.id} movie={movie} />
           ))}
