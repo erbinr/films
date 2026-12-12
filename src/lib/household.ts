@@ -1,3 +1,4 @@
+import { formatRating } from '@/lib/format'
 import type { MovieDetails, UserStatus } from '@/lib/types'
 
 export function bothWatchlists(movies: MovieDetails[], mine: UserStatus[], partner: UserStatus[]): MovieDetails[] {
@@ -120,7 +121,7 @@ export function partnerStatusNote(rows: UserStatus[], nameOf: NameOf = () => nul
   const watched = rows.find((row) => row.status === 'watched')
   if (watched) {
     const who = capitalize(nameOf(watched.user_id) ?? OTHER)
-    return watched.rating != null ? `${who} la vio y le puso un ${watched.rating}.` : `${who} ya la vio.`
+    return watched.rating != null ? `${who} la vio y le puso un ${formatRating(watched.rating)}.` : `${who} ya la vio.`
   }
   const wanted = rows.find((row) => row.status === 'watchlist')
   if (wanted) return `${capitalize(nameOf(wanted.user_id) ?? OTHER)} la tiene en Para ver.`

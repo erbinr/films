@@ -1,3 +1,4 @@
+import { formatRating } from '@/lib/format'
 import { useMemo, useState } from 'react'
 import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
@@ -63,7 +64,7 @@ export function RecuentoPage() {
           {mine.top.length > 0 && (
             <div className="mt-6 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {mine.top.map((row) => (
-                <MovieCard key={row.movie.id} movie={row.movie} reason={`Tu nota ${row.rating}/10`} />
+                <MovieCard key={row.movie.id} movie={row.movie} reason={`Tu nota ${formatRating(row.rating)}`} />
               ))}
             </div>
           )}

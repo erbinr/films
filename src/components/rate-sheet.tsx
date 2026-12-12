@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { primaryTitle } from '@/components/movie-titles'
-import { todayInLisbon } from '@/lib/format'
+import { formatRating, todayInLisbon } from '@/lib/format'
+import { RATING_STEP, clampRating } from '@/lib/rating'
 import type { Movie } from '@/lib/types'
 import { clampDay, formatWatchDay, type WatchVenue } from '@/lib/watch-log'
 
@@ -90,16 +91,16 @@ export function RateSheet({
               transition: 'font-size 180ms ease',
             }}
           >
-            {value}
-            <span className="ml-1 text-base font-normal text-muted-foreground">/10</span>
+            {formatRating(value)}
           </p>
           <label className="w-full">
-            <span className="sr-only">Nota del 1 al 10</span>
+            <span className="sr-only">Tu nota</span>
             <input
               type="range"
               min={1}
               max={10}
-              step={1}
+              step={RATING_STEP}
+              aria-valuetext={formatRating(value)}
               value={value}
               onChange={(event) => setValue(clampRating(Number(event.target.value)))}
               className="h-11 w-full cursor-pointer accent-[var(--accent)]"
@@ -164,7 +165,3 @@ export function RateSheet({
   )
 }
 
-function clampRating(value: number): number {
-  if (!Number.isFinite(value)) return 7
-  return Math.min(10, Math.max(1, Math.round(value)))
-}
