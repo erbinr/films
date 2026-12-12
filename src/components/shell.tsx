@@ -5,6 +5,7 @@ import { usePrefs } from '@/prefs/prefs-context'
 import { AccountChip } from '@/components/account-chip'
 import { AvailabilityAlerts } from '@/components/availability-alerts'
 import { Logo } from '@/components/logo'
+import { OfflineNotice } from '@/components/offline-notice'
 import { TmdbNotice } from '@/components/tmdb-notice'
 import { scrollViewToTop } from '@/lib/scroll'
 import { cn } from 'cn'
@@ -65,6 +66,7 @@ export function Shell() {
             )}
           </div>
         </header>
+        <OfflineNotice />
         <Outlet />
         <TmdbNotice />
       </div>

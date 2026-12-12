@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Link, useParams } from 'react-router-dom'
 import { useCatalog } from '@/catalog/catalog-context'
 import { GenreChips } from '@/components/genre-chips'
@@ -7,7 +8,7 @@ import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { Poster } from '@/components/poster'
 import { Ratings } from '@/components/ratings'
 import { TrailerDialog } from '@/components/trailer-dialog'
-import { PageState } from '@/pages/home'
+import { PageState } from '@/components/page-state'
 import { usePrefs } from '@/prefs/prefs-context'
 import { youtubeId } from '@/lib/catalog'
 import { nativeWatchUrl } from '@/lib/deep-links'
@@ -16,19 +17,21 @@ import { mixtapeFor } from '@/lib/mixtape'
 import { TYPE_LABEL, providerLabel } from '@/lib/providers'
 import { MovieCard } from '@/components/movie-card'
 import { MovieCast } from '@/components/movie-cast'
+import { partnerStatusNote } from '@/lib/household'
 
 export function MoviePage() {
   const { id } = useParams()
   const catalog = useCatalog()
-  const { country, countryName, providerNames } = usePrefs()
+  const { country, countryName, providerNames, household } = usePrefs()
   const [open, setOpen] = useState(false)
   if (catalog.loading && catalog.movies.length === 0) return <PageState title="Buscando la ficha…" />
-  const movie = catalog.movies.find((item) => item.id === id)
+  const movie = id ? catalog.movieFor(id) : undefined
   if (!movie) return <PageState title="Esa película no está en la sala." />
   const status = catalog.statusFor(movie.id)
   const video = youtubeId(movie.trailer_url)
   const offers = catalog.offersFor(movie)
   const mixtape = mixtapeFor(movie, catalog.browseMovies, country)
+  const partnerNote = household ? partnerStatusNote(catalog.partnerStatuses.filter((row) => row.movie_id === movie.id)) : null
 
   return (
     <div>
@@ -57,8 +60,15 @@ export function MoviePage() {
             <Ratings movie={movie} />
           </div>
           {movie.overview && <p className="mt-5 max-w-2xl text-lg text-balance text-[var(--cream)]/90">{movie.overview}</p>}
-          <div className="mt-6">
+          <div className="mt-6 flex flex-wrap items-center gap-2">
             <MovieActions movieId={movie.id} />
+            <button
+              type="button"
+              className="inline-flex h-11 items-center px-2 text-sm text-[var(--gold)] underline-offset-4 hover:underline"
+              onClick={() => void shareMovie(primaryTitle(movie), movie.id)}
+            >
+              Compartir
+            </button>
           </div>
           {status?.status === 'watched' && status.rating != null && (
             <p className="mt-4 text-sm text-muted-foreground">
@@ -66,6 +76,7 @@ export function MoviePage() {
               <span>/10</span>
             </p>
           )}
+          {partnerNote && <p className="mt-2 text-sm text-muted-foreground">{partnerNote}</p>}
           <MovieCast members={movie.main_cast ?? []} />
           <section className="mt-8">
             <h2 className="font-serif text-2xl">Dónde verla</h2>
@@ -137,4 +148,22 @@ export function MoviePage() {
       <TrailerDialog url={movie.trailer_url} title={primaryTitle(movie)} open={open} onOpenChange={setOpen} />
     </div>
   )
+}
+
+async function shareMovie(title: string, movieId: string) {
+  const url = `${window.location.origin}/pelicula/${movieId}`
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, url })
+    } catch {
+      // cancelado por quien comparte
+    }
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(url)
+    toast('Enlace copiado')
+  } catch {
+    toast.error('No se pudo copiar el enlace')
+  }
 }

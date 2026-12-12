@@ -115,6 +115,8 @@ export type CatalogFilters = {
   genre: string
   minImdb: number | null
   minRt: number | null
+  /** Duración máxima en minutos; las películas sin duración conocida no pasan el filtro. */
+  maxRuntime: number | null
   type: '' | AvailabilityType
   sort: SortKey
 }

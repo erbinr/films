@@ -1,6 +1,6 @@
 import { demoCatalog } from '@/data/demo'
 import { asMainCast } from '@/lib/cast'
-import { asNumber } from '@/lib/format'
+import { asNumber, todayInLisbon } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
 import type {
   Availability,
@@ -42,6 +42,46 @@ export type FilmsRepository = {
   removeItem(listId: string, movieId: string): Promise<void>
 }
 
+// Columnas que pinta el cliente. `watch_providers` (caché de TMDB para todas las regiones) se queda fuera:
+// la usa solo el Worker y era más del 80 % del peso de la respuesta.
+export const MOVIE_COLUMNS = [
+  'id',
+  'tmdb_id',
+  'imdb_id',
+  'title',
+  'original_title',
+  'original_language',
+  'title_es',
+  'title_pt',
+  'title_en',
+  'year',
+  'genres',
+  'runtime',
+  'overview',
+  'poster_url',
+  'backdrop_url',
+  'trailer_url',
+  'imdb_rating',
+  'rt_score',
+  'tmdb_vote_average',
+  'director',
+  'main_cast',
+  'created_at',
+] as const
+
+const AVAILABILITY_COLUMNS = 'id, movie_id, provider, type, price_eur, url, country, checked_at'
+const MOVIE_SELECT = `${MOVIE_COLUMNS.join(', ')}, films_availability(${AVAILABILITY_COLUMNS})`
+const SUGGESTION_COLUMNS = 'date, movie_id, position, reason'
+// La portada solo necesita la fecha de hoy (o la última anterior). Con 30 días sobra margen.
+export const SUGGESTION_WINDOW_DAYS = 30
+const SUGGESTION_FALLBACK_ROWS = 12
+
+export function suggestionsSince(today: string, days = SUGGESTION_WINDOW_DAYS): string {
+  const date = new Date(`${today}T12:00:00Z`)
+  date.setUTCDate(date.getUTCDate() - days)
+  return date.toISOString().slice(0, 10)
+}
+
 const DEMO_KEY = 'films.demo.v1'
 const DEMO_USER = '00000000-0000-4000-8000-00000000d3b0'
 
@@ -54,13 +94,26 @@ type DemoState = {
 export const supabaseRepository: FilmsRepository = {
   async load(userId) {
     const [moviesResult, suggestionsResult] = await Promise.all([
-      supabase.from('films_movies').select('*, films_availability(*)').order('created_at', { ascending: false }),
-      supabase.from('films_daily_suggestions').select('date, movie_id, position, reason'),
+      supabase.from('films_movies').select(MOVIE_SELECT).order('created_at', { ascending: false }),
+      supabase
+        .from('films_daily_suggestions')
+        .select(SUGGESTION_COLUMNS)
+        .gte('date', suggestionsSince(todayInLisbon())),
     ])
     const catalogError = moviesResult.error ?? suggestionsResult.error
     if (catalogError) throw explain(catalogError)
-    const movies = ((moviesResult.data ?? []) as MovieRow[]).map(mapMovie)
-    const suggestions = (suggestionsResult.data ?? []) as Suggestion[]
+    const movies = ((moviesResult.data ?? []) as unknown as MovieRow[]).map(mapMovie)
+    let suggestions = (suggestionsResult.data ?? []) as Suggestion[]
+    if (suggestions.length === 0) {
+      // Si no hay nada reciente, la portada enseña la última fecha que exista.
+      const latest = await supabase
+        .from('films_daily_suggestions')
+        .select(SUGGESTION_COLUMNS)
+        .order('date', { ascending: false })
+        .limit(SUGGESTION_FALLBACK_ROWS)
+      if (latest.error) throw explain(latest.error)
+      suggestions = (latest.data ?? []) as Suggestion[]
+    }
     if (!userId) {
       return { movies, suggestions, statuses: [], partnerStatuses: [], lists: [], items: [] }
     }

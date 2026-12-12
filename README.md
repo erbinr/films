@@ -182,6 +182,13 @@ La respuesta es un resumen por película: `status` (`upserted` o `error`), `tmdb
 - `npx wrangler deploy` con `CLOUDFLARE_API_TOKEN`, y después los tres `wrangler secret put`.
 - Elegir un `INGEST_TOKEN` y lanzar el `curl` de ingest (ajusta `mark_as_suggestion_for`).
 
+## PWA y sin conexión
+
+- `public/sw.js` es la plantilla. En el build, `vite.config.ts` (plugin `films-sw-precache`) le mete el id del build y la lista de ficheros a precachear, así que cada despliegue instala un service worker nuevo.
+- `/assets/*` (con hash) va cache-first y con `Cache-Control: immutable`. La navegación va a la red y, sin red, al `index.html` guardado.
+- El último catálogo se guarda en IndexedDB (`src/lib/offline-store.ts`) y se pinta al arrancar mientras llega el nuevo. Lo que se marca sin conexión (vista, para ver, nota, fecha) queda en una cola y se envía al volver la red, una intención por película.
+- Los pósters de TMDB no se guardan en el service worker: llegan sin CORS y TMDB ya los sirve con un año de caché HTTP.
+
 ## Despachador de tareas
 
 Un solo cron `*/10 * * * *`. En cada tick, `worker/dispatch.ts` decide qué toca con la lógica pura de `worker/scheduler.ts` y lo anota en `films_job_runs` (migración `films_0010_job_runs.sql`, solo `service_role`).

@@ -8,7 +8,7 @@ import { ScrollManager } from '@/components/scroll-manager'
 import { Shell } from '@/components/shell'
 import { Toaster } from '@/components/ui/sonner'
 import { PrefsProvider } from '@/prefs/prefs-context'
-import { PageState } from '@/pages/home'
+import { PageState } from '@/components/page-state'
 
 const HomePage = lazy(() => import('@/pages/home').then((module) => ({ default: module.HomePage })))
 const CatalogPage = lazy(() => import('@/pages/catalog').then((module) => ({ default: module.CatalogPage })))
@@ -60,8 +60,11 @@ export default function App() {
 }
 
 function BrowseLayout() {
+  const { user } = useAuth()
+  // Una cuenta nueva (o la demo) empieza con su propio catálogo y su propia caché, sin restos de la anterior.
+  const session = user ? `${user.id}:${user.demo ? 'demo' : 'live'}` : 'anon'
   return (
-    <CatalogProvider>
+    <CatalogProvider key={session}>
       <Outlet />
     </CatalogProvider>
   )

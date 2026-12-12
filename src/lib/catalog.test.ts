@@ -15,7 +15,7 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   title_en: patch.title_en ?? null,
   year: patch.year ?? 2024,
   genres: patch.genres ?? ['Ciencia ficción'],
-  runtime: 100,
+  runtime: patch.runtime === undefined ? 100 : patch.runtime,
   overview: null,
   poster_url: null,
   backdrop_url: null,
@@ -24,7 +24,7 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   rt_score: patch.rt_score ?? null,
   tmdb_vote_average: patch.tmdb_vote_average ?? null,
   director: 'Denis Villeneuve',
-  main_cast: null,
+  main_cast: patch.main_cast ?? null,
   created_at: patch.created_at ?? '2026-01-01T00:00:00Z',
   availability: patch.availability ?? [],
 })
@@ -98,6 +98,7 @@ describe('filterMovies', () => {
       genre: '',
       minImdb: 8,
       minRt: null,
+      maxRuntime: null,
       type: 'subscription',
       sort: 'imdb',
     })
@@ -111,8 +112,20 @@ describe('filterMovies', () => {
       movie({ id: 'mid', title: 'Media', created_at: '2026-06-15T10:00:00Z' }),
       movie({ id: 'none', title: 'Sin fecha', created_at: null }),
     ]
-    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, type: '' as const }
+    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const }
     expect(filterMovies(dated, { ...empty, sort: 'added' }).map((item) => item.id)).toEqual(['new', 'mid', 'old', 'none'])
+  })
+
+  it('busca por actor y filtra por duración máxima', () => {
+    const cast = (name: string) => [{ tmdb_id: 1, name, character: null, profile_url: null, order: 0 }]
+    const pool = [
+      movie({ id: 'corta', title: 'Corta', runtime: 95, main_cast: cast('Penélope Cruz') }),
+      movie({ id: 'larga', title: 'Larga', runtime: 170, main_cast: cast('Penélope Cruz') }),
+      movie({ id: 'sin', title: 'Sin duración', runtime: null, main_cast: cast('Otra Persona') }),
+    ]
+    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const, sort: 'title' as const }
+    expect(filterMovies(pool, { ...empty, q: 'penélope' }).map((item) => item.id)).toEqual(['corta', 'larga'])
+    expect(filterMovies(pool, { ...empty, maxRuntime: 120 }).map((item) => item.id)).toEqual(['corta'])
   })
 
   it('ordena por título con collation de español y portugués', () => {
@@ -122,7 +135,7 @@ describe('filterMovies', () => {
       movie({ id: 'n', title: 'Ñandú', original_title: 'Ñandú' }),
       movie({ id: 'b', title: 'Bicho', original_title: 'Bicho' }),
     ]
-    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, type: '' as const }
+    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const }
     expect(filterMovies(named, { ...empty, sort: 'title' }).map((item) => item.id)).toEqual(['a', 'b', 'n', 'z'])
   })
 })
