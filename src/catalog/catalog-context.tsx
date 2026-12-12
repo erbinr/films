@@ -5,7 +5,7 @@ import { usePrefs } from '@/prefs/prefs-context'
 import { demoRepository, supabaseRepository, type FilmsRepository } from '@/data/repository'
 import { pickSuggestionDate, suggestionsForDate } from '@/lib/catalog'
 import { todayInLisbon } from '@/lib/format'
-import { readQueue, readSnapshot, writeQueue, writeSnapshot } from '@/lib/offline-store'
+import { readQueue, readSnapshot, readWatchQueue, writeQueue, writeSnapshot, writeWatchQueue } from '@/lib/offline-store'
 import { availabilityInCountry, isAvailableInCountry, passesHousePrefs } from '@/lib/prefs'
 import {
   enqueueStatus,
@@ -15,6 +15,7 @@ import {
   pendingFor,
   type DesiredStatus,
 } from '@/lib/status-queue'
+import { buildWatchLog, enqueueWatch, watchedAtFor, type WatchLog, type WatchPlan } from '@/lib/watch-log'
 import type { CatalogSnapshot, FilmList, MovieDetails, Suggestion, UserStatus, WatchStatus } from '@/lib/types'
 
 type CatalogValue = CatalogSnapshot & {
@@ -33,8 +34,11 @@ type CatalogValue = CatalogSnapshot & {
   refresh: () => Promise<void>
   statusFor: (movieId: string) => UserStatus | undefined
   setStatus: (movieId: string, status: WatchStatus | null) => Promise<void>
-  /** `together`: otros miembros del hogar que la vieron a la vez («la vimos juntos»). */
-  markWatched: (movieId: string, rating: number, together?: string[]) => Promise<void>
+  /**
+   * `together`: otros miembros del hogar que la vieron a la vez («la vimos juntos»).
+   * `watch`: si la vio de verdad (hoy u otro día, en casa o en el cine), se apunta en el diario del wrapped.
+   */
+  markWatched: (movieId: string, rating: number, options?: { together?: string[]; watch?: WatchPlan | null }) => Promise<void>
   setRating: (movieId: string, rating: number | null) => Promise<void>
   setWatchedAt: (movieId: string, watchedAt: string) => Promise<void>
   createList: (name: string, description: string | null) => Promise<FilmList | null>
@@ -86,7 +90,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       const queue = await readQueue()
       const mine = pendingFor(queue, userId)
       if (mine.length === 0) {
-        setPendingCount(0)
+        setPendingCount(await flushWatches(repo, userId))
         return
       }
       let remaining = queue
@@ -102,7 +106,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         }
       }
       await writeQueue(remaining)
-      setPendingCount(pendingFor(remaining, userId).length)
+      const watches = await flushWatches(repo, userId)
+      setPendingCount(pendingFor(remaining, userId).length + watches)
     })()
     flushing.current = run
     try {
@@ -318,29 +323,56 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     [repo],
   )
 
+  // Apunta el visionado. Sin red se queda en la cola y sale al volver la conexión.
+  const logWatch = useCallback(
+    async (log: WatchLog) => {
+      if (!user || user.demo) return
+      try {
+        await repo.logWatch(log)
+      } catch (caught) {
+        if (!isNetworkFailure(caught)) {
+          toast.error('Tu nota está guardada, pero no se pudo apuntar el visionado para tu año.')
+          return
+        }
+        const queue = enqueueWatch(await readWatchQueue(), log)
+        await writeWatchQueue(queue)
+        setPendingCount((count) => count + 1)
+        toast('Sin conexión. Se guardará al volver la red.', { id: 'films-offline-queue' })
+      }
+    },
+    [repo, user],
+  )
+
   const markWatched = useCallback(
-    async (movieId: string, rating: number, together: string[] = []) => {
+    async (movieId: string, rating: number, options: { together?: string[]; watch?: WatchPlan | null } = {}) => {
       if (!user) return
+      const together = options.together ?? []
+      const watch = options.watch ?? null
       const previous = snapshot.statuses
       const current = statusByMovie.get(movieId)
       const score = Math.min(10, Math.max(1, Math.round(rating)))
+      const today = todayInLisbon()
+      const log = watch ? buildWatchLog({ userId: user.id, movieId, plan: watch, members: together, today }) : null
+      // Primera vez que se marca: la fecha de vista es la del visionado. Si ya estaba vista, se conserva la primera.
+      const watchedAt = current?.status === 'watched' && current.watched_at
+        ? current.watched_at
+        : log
+          ? watchedAtFor(log.watchedOn, today)
+          : (current?.watched_at ?? new Date().toISOString())
       try {
-        const saved = await writeStatus(
-          movieId,
-          { status: 'watched', rating: score, watchedAt: current?.watched_at ?? new Date().toISOString() },
-          current,
-        )
+        const saved = await writeStatus(movieId, { status: 'watched', rating: score, watchedAt }, current)
         putRow(movieId, saved)
         toast(`Nota ${score} de 10`)
+        if (log) void logWatch(log)
         if (together.length > 0 && saved && !saved.id.startsWith('pending-')) {
-          void markTogether(movieId, saved.watched_at ?? new Date().toISOString(), together)
+          void markTogether(movieId, saved.watched_at ?? watchedAt, together)
         }
       } catch (caught) {
         setSnapshot((state) => ({ ...state, statuses: previous }))
         toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar la nota')
       }
     },
-    [markTogether, snapshot.statuses, statusByMovie, user, writeStatus],
+    [logWatch, markTogether, snapshot.statuses, statusByMovie, user, writeStatus],
   )
 
   const patchStatus = useCallback(
@@ -538,4 +570,22 @@ export function useCatalog(): CatalogValue {
   const value = useContext(CatalogContext)
   if (!value) throw new Error('useCatalog fuera de CatalogProvider')
   return value
+}
+
+// Envía los visionados apuntados sin conexión. Devuelve cuántos quedan pendientes.
+async function flushWatches(repo: FilmsRepository, userId: string): Promise<number> {
+  const queue = await readWatchQueue()
+  if (queue.length === 0) return 0
+  let remaining = queue
+  for (const log of queue.filter((item) => item.userId === userId)) {
+    try {
+      await repo.logWatch(log)
+      remaining = remaining.filter((item) => item.id !== log.id)
+    } catch (caught) {
+      if (isNetworkFailure(caught)) break
+      remaining = remaining.filter((item) => item.id !== log.id)
+    }
+  }
+  await writeWatchQueue(remaining)
+  return remaining.filter((item) => item.userId === userId).length
 }

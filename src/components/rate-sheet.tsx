@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { primaryTitle } from '@/components/movie-titles'
+import { todayInLisbon } from '@/lib/format'
 import type { Movie } from '@/lib/types'
+import { clampDay, formatWatchDay, type WatchVenue } from '@/lib/watch-log'
 
 export function RateSheet({
   open,
@@ -13,25 +15,41 @@ export function RateSheet({
   onSave,
   onClear,
   together = null,
+  venue = 'home',
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   movie: Pick<Movie, 'title' | 'original_title' | 'original_language' | 'title_es' | 'title_pt' | 'title_en' | 'poster_url'> | null
   initial: number
   alreadyWatched: boolean
-  onSave: (rating: number, together: string[]) => void
-  onClear: () => void
+  /** `watchedOn`: día del visionado (AAAA-MM-DD) si quien marca dice que la vio; null si solo actualiza. */
+  onSave: (rating: number, together: string[], watchedOn: string | null) => void
+  onClear?: () => void
   /** Miembros del hogar que se pueden marcar a la vez («la vimos juntos»), con el texto para la casilla. */
   together?: { ids: string[]; label: string } | null
+  /** Desde Cine el visionado se apunta como ida al cine. */
+  venue?: WatchVenue
 }) {
   const [value, setValue] = useState(initial)
   const [withHousehold, setWithHousehold] = useState(true)
+  const [today, setToday] = useState(() => todayInLisbon())
+  // Primera vez (o desde Cine): por defecto cuenta como visionado de hoy. Si ya estaba vista, cambiar la nota no cuenta.
+  const [seen, setSeen] = useState(venue === 'cinema' || !alreadyWatched)
+  const [day, setDay] = useState(today)
+  const [pickDay, setPickDay] = useState(false)
   useEffect(() => {
     if (open) {
+      const now = todayInLisbon()
       setValue(clampRating(initial))
       setWithHousehold(true)
+      setToday(now)
+      setDay(now)
+      setPickDay(false)
+      setSeen(venue === 'cinema' || !alreadyWatched)
     }
-  }, [open, initial])
+  }, [open, initial, alreadyWatched, venue])
+
+  const seenLabel = venue === 'cinema' ? 'La vi en el cine' : alreadyWatched ? 'La he vuelto a ver' : 'La vi'
 
   const tone = (value - 1) / 9
   const title = movie ? primaryTitle(movie) : 'Tu nota'
@@ -89,6 +107,39 @@ export function RateSheet({
             />
           </label>
         </div>
+        <div className="flex flex-col gap-1">
+          <div className="flex min-h-11 items-center gap-3 text-sm text-[var(--cream)]">
+            <label className="flex flex-1 items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-5 accent-[var(--accent)]"
+                checked={seen}
+                onChange={(event) => setSeen(event.target.checked)}
+              />
+              {seenLabel} {formatWatchDay(day, today)}
+            </label>
+            {seen && !pickDay && (
+              <button type="button" className="min-h-11 px-1 text-xs text-[var(--accent)]" onClick={() => setPickDay(true)}>
+                Otro día
+              </button>
+            )}
+          </div>
+          {seen && pickDay && (
+            <label className="flex items-center gap-3 pl-8 text-sm text-muted-foreground">
+              Día
+              <input
+                type="date"
+                className="h-11 rounded-lg border border-border bg-card px-3 text-[var(--cream)] [color-scheme:dark]"
+                value={day}
+                max={today}
+                onChange={(event) => setDay(clampDay(event.target.value, today))}
+              />
+            </label>
+          )}
+          {!seen && !alreadyWatched && (
+            <p className="pl-8 text-xs text-muted-foreground">Queda como vista, pero no suma a tu año.</p>
+          )}
+        </div>
         {together && together.ids.length > 0 && (
           <label className="flex min-h-11 items-center gap-3 text-sm text-[var(--cream)]">
             <input
@@ -100,10 +151,10 @@ export function RateSheet({
             {together.label}
           </label>
         )}
-        <Button type="button" className="h-12" onClick={() => onSave(value, together && withHousehold ? together.ids : [])}>
+        <Button type="button" className="h-12" onClick={() => onSave(value, together && withHousehold ? together.ids : [], seen ? day : null)}>
           Guardar nota
         </Button>
-        {alreadyWatched && (
+        {alreadyWatched && onClear && (
           <Button type="button" variant="ghost" className="h-11" onClick={onClear}>
             Quitar de vistas
           </Button>

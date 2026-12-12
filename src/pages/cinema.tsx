@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PlayIcon } from 'lucide-react'
+import { CinemaWatched } from '@/components/cinema-watched'
 import { GenreChips } from '@/components/genre-chips'
 import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { Poster } from '@/components/poster'
@@ -35,7 +36,7 @@ type CinemaMovie = Pick<
   | 'tmdb_vote_average'
   | 'imdb_rating'
   | 'rt_score'
-> & { country_code?: string | null; country_name?: string | null }
+> & { tmdb_id?: number | null; country_code?: string | null; country_name?: string | null }
 
 type Film = {
   nos_id: string
@@ -119,7 +120,7 @@ export function CinemaPage() {
       <ul className="mt-5 flex w-full flex-col gap-4">
         {programme.films.map((film) => (
           <li key={film.nos_id}>
-            <CinemaCard film={film} today={today} />
+            <CinemaCard film={film} today={today} cinemaName={programme.theater.name} />
           </li>
         ))}
       </ul>
@@ -134,7 +135,7 @@ export function CinemaPage() {
   )
 }
 
-function CinemaCard({ film, today }: { film: Film; today: string }) {
+function CinemaCard({ film, today, cinemaName }: { film: Film; today: string; cinemaName: string }) {
   const [open, setOpen] = useState(false)
   const [moreDays, setMoreDays] = useState(false)
   const movie = film.movie
@@ -171,6 +172,11 @@ function CinemaCard({ film, today }: { film: Film; today: string }) {
         {synopsis && <Synopsis text={synopsis} />}
         {primary && <DayBlock date={primary[0]} sessions={primary[1]} today={today} />}
         {moreDays && rest.map(([date, sessions]) => <DayBlock key={date} date={date} sessions={sessions} today={today} />)}
+        {movie?.tmdb_id ? (
+          <div>
+            <CinemaWatched tmdbId={movie.tmdb_id} titles={{ ...titles, poster_url: poster ?? null }} cinemaName={cinemaName} />
+          </div>
+        ) : null}
         <div className="flex items-center justify-between gap-3">
           {rest.length > 0 ? (
             <button type="button" className="min-h-8 text-[11px] text-[var(--accent)] sm:text-xs" onClick={() => setMoreDays((value) => !value)}>

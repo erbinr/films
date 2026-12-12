@@ -2,6 +2,7 @@ import { demoCatalog } from '@/data/demo'
 import { asMainCast } from '@/lib/cast'
 import { asNumber, todayInLisbon } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
+import type { WatchLog } from '@/lib/watch-log'
 import type {
   Availability,
   AvailabilityType,
@@ -42,6 +43,8 @@ export type FilmsRepository = {
   removeItem(listId: string, movieId: string): Promise<void>
   /** «La vimos juntos»: marca la película como vista para esos miembros del hogar. Devuelve a quién se marcó. */
   markWatchedTogether(movieId: string, watchedAt: string, memberIds: string[]): Promise<string[]>
+  /** Apunta un visionado en el diario (y a los acompañantes del hogar). Reenviarlo con el mismo id no lo duplica. */
+  logWatch(log: WatchLog): Promise<void>
 }
 
 // Columnas que pinta el cliente. `watch_providers` (caché de TMDB para todas las regiones) se queda fuera:
@@ -230,6 +233,31 @@ export const supabaseRepository: FilmsRepository = {
     if (error) throw explain(error)
     return ((data ?? []) as unknown[]).map((row) => (typeof row === 'string' ? row : String((row as Record<string, unknown>).films_mark_watched_together ?? '')))
   },
+  async logWatch(log) {
+    const { error } = await supabase.from('films_watch_events').upsert(
+      {
+        id: log.id,
+        user_id: log.userId,
+        movie_id: log.movieId,
+        watched_on: log.watchedOn,
+        venue: log.venue,
+        cinema_name: log.cinemaName,
+        session_id: log.sessionId,
+      },
+      { onConflict: 'id', ignoreDuplicates: true },
+    )
+    if (error) throw explain(error)
+    if (log.members.length === 0 || !log.sessionId) return
+    const { error: together } = await supabase.rpc('films_log_watch_together', {
+      p_movie: log.movieId,
+      p_watched_on: log.watchedOn,
+      p_venue: log.venue,
+      p_cinema_name: log.cinemaName,
+      p_session: log.sessionId,
+      p_members: log.members,
+    })
+    if (together) throw explain(together)
+  },
 }
 
 export const demoRepository: FilmsRepository = {
@@ -309,6 +337,9 @@ export const demoRepository: FilmsRepository = {
   },
   async markWatchedTogether() {
     return []
+  },
+  async logWatch() {
+    // El modo demo no tiene diario.
   },
   async removeItem(listId, movieId) {
     const state = readDemo()
