@@ -68,11 +68,8 @@ export function Shell() {
         </div>
       </aside>
       <div className="w-full md:pl-60">
-        <header className="sticky top-0 z-20 flex h-12 w-full items-center justify-center bg-[var(--sala)]/90 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
-          <Link to="/" aria-label="Films, ir a Hoy" onClick={(event) => stayAndScroll(event, location.pathname, '/')}>
-            <Logo className="size-8" />
-          </Link>
-        </header>
+        {/* En el móvil no hay cabecera: solo una franja del alto de la barra de estado para que el contenido no pase por debajo. */}
+        <div aria-hidden="true" className="sticky top-0 z-20 h-[env(safe-area-inset-top)] bg-[var(--sala)] md:hidden" />
         <OfflineNotice />
         <main>
           <Outlet />
