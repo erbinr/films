@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { isHorrorMovie, mergeHouseholdStatuses, pickSorteo, shuffle, sorteoPool, type SorteoAnswers } from '@/lib/sorteo'
+import {
+  drawOne,
+  isHorrorMovie,
+  mergeHouseholdStatuses,
+  readSorteoOptions,
+  runtimeLabel,
+  shuffle,
+  sorteoCandidates,
+  sorteoGenres,
+  type SorteoOptions,
+} from '@/lib/sorteo'
 import type { Availability, MovieDetails, UserStatus } from '@/lib/types'
 
 const movie = (patch: Partial<MovieDetails> & { id: string }): MovieDetails => ({
@@ -39,16 +49,6 @@ const offer = (provider: string, type: Availability['type'] = 'subscription'): A
   checked_at: '',
 })
 
-const answers = (patch: Partial<SorteoAnswers> = {}): SorteoAnswers => ({
-  count: 2,
-  moods: [],
-  duration: 'any',
-  where: 'any',
-  excludeWatched: true,
-  forTwo: false,
-  ...patch,
-})
-
 const status = (movieId: string, value: UserStatus['status']): UserStatus => ({
   id: movieId,
   user_id: 'u',
@@ -59,6 +59,16 @@ const status = (movieId: string, value: UserStatus['status']): UserStatus => ({
   created_at: '2026-01-01T00:00:00Z',
 })
 
+const options = (patch: Partial<SorteoOptions> = {}): SorteoOptions => ({ forTwo: false, genres: [], maxRuntime: null, includeBuy: false, ...patch })
+
+const rows = [
+  movie({ id: 'drama', genres: ['Drama'], runtime: 100, availability: [offer('netflix')] }),
+  movie({ id: 'scifi', genres: ['Ciencia ficción', 'Aventura'], runtime: 160, availability: [offer('prime')] }),
+  movie({ id: 'comedy', genres: ['Comedia'], runtime: 95, availability: [offer('appletv_store', 'rent')] }),
+  movie({ id: 'horror', genres: ['Terror'], runtime: 90, availability: [offer('netflix')] }),
+  movie({ id: 'nowhere', genres: ['Drama'], runtime: 90, availability: [] }),
+]
+
 describe('isHorrorMovie', () => {
   it('detecta terror y horror, con o sin acentos', () => {
     expect(isHorrorMovie(movie({ id: 't', genres: ['Terror'] }))).toBe(true)
@@ -67,73 +77,48 @@ describe('isHorrorMovie', () => {
   })
 })
 
-describe('sorteoPool', () => {
-  const rows = [
-    movie({ id: 'drama', genres: ['Drama'], runtime: 100, availability: [offer('netflix')] }),
-    movie({ id: 'long', genres: ['Comedia'], runtime: 160, availability: [offer('prime')] }),
-    movie({ id: 'scifi', genres: ['Ciencia ficción', 'Aventura'], runtime: 140, availability: [offer('appletv_plus')] }),
-    movie({ id: 'rent', genres: ['Acción'], runtime: 90, availability: [offer('appletv_store', 'rent')] }),
-    movie({ id: 'horror', genres: ['Terror'], runtime: 90, availability: [offer('netflix')] }),
-  ]
-
-  it('nunca incluye terror y excluye no me interesa', () => {
-    const pool = sorteoPool(rows, [status('drama', 'not_interested')], answers())
-    expect(pool.map((item) => item.id).sort()).toEqual(['long', 'rent', 'scifi'])
+describe('sorteoCandidates', () => {
+  it('deja fuera terror, lo visto, lo oculto y lo que no está en el país', () => {
+    const ids = sorteoCandidates(rows, [status('drama', 'watched')], options({ includeBuy: true }), 'PT').map((item) => item.id)
+    expect(ids).toEqual(['scifi', 'comedy'])
   })
-
-  it('filtra por ánimo, duración y catálogo', () => {
-    const pool = sorteoPool(rows, [], answers({ moods: ['scifi'], duration: 'under2h30', where: 'appletv_plus' }))
-    expect(pool.map((item) => item.id)).toEqual(['scifi'])
+  it('por defecto solo lo que se puede ver con suscripción; el interruptor añade comprar', () => {
+    expect(sorteoCandidates(rows, [], options(), 'PT').map((item) => item.id)).toEqual(['drama', 'scifi'])
+    expect(sorteoCandidates(rows, [], options({ includeBuy: true }), 'PT').map((item) => item.id)).toContain('comedy')
   })
-
-  it('acepta varios géneros con lógica OR y, si no hay ninguno, cualquiera', () => {
-    const mixed = sorteoPool(rows, [], answers({ moods: ['drama', 'comedy'] }))
-    expect(mixed.map((item) => item.id).sort()).toEqual(['drama', 'long'])
-    const any = sorteoPool(rows, [], answers({ moods: [] }))
-    expect(any.map((item) => item.id).sort()).toEqual(['drama', 'long', 'rent', 'scifi'])
-  })
-
-  it('excluye vistas cuando se pide', () => {
-    const hidden = sorteoPool(rows, [status('rent', 'watched')], answers({ excludeWatched: true }))
-    expect(hidden.some((item) => item.id === 'rent')).toBe(false)
-    const shown = sorteoPool(rows, [status('rent', 'watched')], answers({ excludeWatched: false }))
-    expect(shown.some((item) => item.id === 'rent')).toBe(true)
+  it('filtra por varios géneros (cualquiera) y por duración máxima', () => {
+    expect(sorteoCandidates(rows, [], options({ genres: ['Drama', 'Aventura'] }), 'PT').map((item) => item.id)).toEqual(['drama', 'scifi'])
+    expect(sorteoCandidates(rows, [], options({ maxRuntime: 120 }), 'PT').map((item) => item.id)).toEqual(['drama'])
+    expect(sorteoCandidates(rows, [], options(), 'ES')).toEqual([])
   })
 })
 
-describe('pickSorteo', () => {
-  const rows = [
-    movie({ id: 'a', genres: ['Drama'], runtime: 100, availability: [offer('netflix')] }),
-    movie({ id: 'b', genres: ['Drama'], runtime: 105, availability: [offer('netflix')] }),
-    movie({ id: 'c', genres: ['Comedia'], runtime: 160, availability: [offer('prime')] }),
-  ]
-  const first = () => 0
-
-  it('elige al azar sin repetir y respeta el cupo', () => {
-    const result = pickSorteo(rows, [], answers({ count: 2, moods: ['drama'], where: 'netflix' }), first)
-    expect(result.picks.map((item) => item.id).sort()).toEqual(['a', 'b'])
-    expect(result.relaxed).toEqual([])
+describe('sorteoGenres', () => {
+  it('ordena por frecuencia y nunca ofrece terror', () => {
+    expect(sorteoGenres(rows)).toEqual(['Drama', 'Aventura', 'Ciencia ficción', 'Comedia'])
   })
+})
 
-  it('relaja filtros en orden y deja una nota', () => {
-    const result = pickSorteo(
-      rows,
-      [],
-      answers({ count: 3, moods: ['comedy'], duration: 'under2h', where: 'netflix' }),
-      first,
-    )
-    expect(result.relaxed).toEqual(['duration', 'mood', 'where'])
-    expect(result.picks).toHaveLength(3)
-    expect(result.notes[0]).toMatch(/duración/)
-    expect(result.notes.some((note) => /género/.test(note))).toBe(true)
-    expect(isHorrorMovie(movie({ id: 'horror', genres: ['Terror'] }))).toBe(true)
-    expect(result.picks.every((item) => item.id !== 'horror')).toBe(true)
+describe('drawOne', () => {
+  it('no repite la anterior si hay otra', () => {
+    expect(drawOne(rows.slice(0, 2), 'drama', () => 0)?.id).toBe('scifi')
+    expect(drawOne(rows.slice(0, 1), 'drama', () => 0)?.id).toBe('drama')
+    expect(drawOne([], null)).toBeNull()
   })
+})
 
-  it('no incluye terror ni al relajar', () => {
-    const mixed = [...rows, movie({ id: 'horror', genres: ['Terror'], runtime: 80, availability: [offer('netflix')] })]
-    const result = pickSorteo(mixed, [], answers({ count: 4, moods: ['action'] }), first)
-    expect(result.picks.some((item) => item.id === 'horror')).toBe(false)
+describe('opciones', () => {
+  it('textos de duración y lectura defensiva de lo guardado', () => {
+    expect(runtimeLabel(150)).toBe('Hasta 2 h 30')
+    expect(runtimeLabel(120)).toBe('Hasta 2 h')
+    expect(runtimeLabel(null)).toBe('Sin límite')
+    expect(readSorteoOptions({ getItem: () => '{"genres":["Drama",3],"maxRuntime":null,"includeBuy":true}' })).toEqual({
+      forTwo: true,
+      genres: ['Drama'],
+      maxRuntime: null,
+      includeBuy: true,
+    })
+    expect(readSorteoOptions({ getItem: () => 'x' }).maxRuntime).toBe(150)
   })
 })
 

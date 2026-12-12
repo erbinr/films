@@ -1,23 +1,39 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { MovieCard } from '@/components/movie-card'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Dialog as DialogPrimitive } from 'radix-ui'
+import { Dice5Icon, XIcon } from 'lucide-react'
+import { FactsLine, ScoresLine, WatchTag } from '@/components/data-line'
+import { TrailerCta } from '@/components/hoy-feature'
+import { primaryTitle } from '@/components/movie-titles'
 import { Poster } from '@/components/poster'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { primaryTitle } from '@/components/movie-titles'
+import { Segmented } from '@/components/ui/segmented'
+import { Switch } from '@/components/ui/switch'
+import { usePrefs } from '@/prefs/prefs-context'
+import { genreLabel } from '@/lib/genres'
 import {
-  defaultSorteoAnswers,
+  drawOne,
   mergeHouseholdStatuses,
-  pickSorteo,
-  type SorteoAnswers,
-  type SorteoCount,
-  type SorteoDuration,
-  type SorteoResult,
-  type SorteoWhere,
+  readSorteoOptions,
+  runtimeLabel,
+  shuffle,
+  sorteoCandidates,
+  sorteoGenres,
+  writeSorteoOptions,
+  type SorteoOptions,
 } from '@/lib/sorteo'
 import type { MovieDetails, UserStatus } from '@/lib/types'
+import { cn } from 'cn'
 
 type View = 'form' | 'spin' | 'result'
 
+const MIN = 80
+const MAX = 200
+const SPIN_MS = 1800
+
+const storage = () => (typeof localStorage === 'undefined' ? null : localStorage)
+
+// Sorteo a pantalla completa: tres decisiones y una ruleta de pósters que se detiene en una.
 export function SorteoDialog({
   open,
   onOpenChange,
@@ -31,347 +47,268 @@ export function SorteoDialog({
   statuses: UserStatus[]
   partnerStatuses?: UserStatus[]
 }) {
-  const [answers, setAnswers] = useState<SorteoAnswers>(defaultSorteoAnswers)
+  const { country, household } = usePrefs()
+  const [options, setOptions] = useState<SorteoOptions>(() => readSorteoOptions(storage()))
   const [view, setView] = useState<View>('form')
-  const [result, setResult] = useState<SorteoResult | null>(null)
-  const [spin, setSpin] = useState(0)
+  const [winner, setWinner] = useState<MovieDetails | null>(null)
+  const forTwo = household != null && options.forTwo
+  const pooled = useMemo(() => (forTwo ? mergeHouseholdStatuses(statuses, partnerStatuses) : statuses), [forTwo, partnerStatuses, statuses])
+  const genres = useMemo(() => sorteoGenres(sorteoCandidates(movies, pooled, { ...options, genres: [] }, country)), [country, movies, options, pooled])
+  const candidates = useMemo(() => sorteoCandidates(movies, pooled, options, country), [country, movies, options, pooled])
 
-  function close(next: boolean) {
+  const update = (patch: Partial<SorteoOptions>) => {
+    const next = { ...options, ...patch }
+    setOptions(next)
+    writeSorteoOptions(storage(), next)
+  }
+
+  const close = (next: boolean) => {
     onOpenChange(next)
     if (!next) {
       setView('form')
-      setResult(null)
+      setWinner(null)
     }
   }
 
-  function run(nextAnswers = answers) {
-    const poolStatuses = nextAnswers.forTwo ? mergeHouseholdStatuses(statuses, partnerStatuses) : statuses
-    const drawn = pickSorteo(movies, poolStatuses, nextAnswers)
-    setResult(drawn)
-    setSpin((value) => value + 1)
-    setView(drawn.picks.length === 0 ? 'result' : 'spin')
+  const draw = () => {
+    const picked = drawOne(candidates, winner?.id ?? null)
+    if (!picked) return
+    setWinner(picked)
+    setView(matchMedia('(prefers-reduced-motion: reduce)').matches ? 'result' : 'spin')
   }
 
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className={view === 'form' ? 'sm:max-w-lg' : 'max-h-[90vh] overflow-y-auto sm:max-w-5xl'}>
-        <DialogHeader>
-          <DialogTitle className="pr-8 font-serif text-2xl">Sorteo de hoy</DialogTitle>
-          <DialogDescription>
-            {view === 'form'
-              ? 'Unas preguntas rápidas y te propongo películas al azar. El terror no entra.'
-              : 'Estas son las películas que han salido.'}
-          </DialogDescription>
-        </DialogHeader>
-        {view === 'form' ? (
-          <SorteoForm
-            answers={answers}
-            onChange={setAnswers}
-            onSubmit={() => run(answers)}
-          />
-        ) : view === 'spin' && result ? (
-          <SorteoSpin
-            key={spin}
-            movies={movies}
-            picks={result.picks}
-            onDone={() => setView('result')}
-          />
-        ) : (
-          <SorteoOutcome
-            result={result}
-            onRepeat={() => run()}
-            onEdit={() => setView('form')}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogPrimitive.Root open={open} onOpenChange={close}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70 data-open:animate-in data-open:fade-in-0" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[var(--sala)] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-4 sm:inset-x-auto sm:top-1/2 sm:left-1/2 sm:h-[min(760px,92dvh)] sm:w-[440px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl sm:border sm:border-[#4a3d33]"
+        >
+          <header className="flex items-center justify-between">
+            <DialogPrimitive.Title className="font-serif text-[26px] font-semibold">
+              {view === 'form' ? '¿Qué vemos?' : view === 'spin' ? 'Sorteando…' : forTwo ? 'Les tocó' : 'Te tocó'}
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Close className="-mr-2 grid size-11 place-items-center rounded-full text-muted-foreground hover:text-foreground" aria-label="Cerrar">
+              <XIcon className="size-5" />
+            </DialogPrimitive.Close>
+          </header>
+          {view === 'form' && (
+            <Form options={options} update={update} genres={genres} count={candidates.length} household={household != null} onDraw={draw} />
+          )}
+          {view === 'spin' && winner && <Spin candidates={candidates} winner={winner} onDone={() => setView('result')} />}
+          {view === 'result' && winner && (
+            <Result
+              movie={winner}
+              canRetry={candidates.length > 1}
+              onRetry={draw}
+              onEdit={() => setView('form')}
+              onOpenFicha={() => close(false)}
+            />
+          )}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }
 
-function SorteoForm({
-  answers,
-  onChange,
-  onSubmit,
+function Form({
+  options,
+  update,
+  genres,
+  count,
+  household,
+  onDraw,
 }: {
-  answers: SorteoAnswers
-  onChange: (answers: SorteoAnswers) => void
-  onSubmit: () => void
+  options: SorteoOptions
+  update: (patch: Partial<SorteoOptions>) => void
+  genres: string[]
+  count: number
+  household: boolean
+  onDraw: () => void
 }) {
+  const slider = options.maxRuntime ?? MAX
+  const toggleGenre = (genre: string) =>
+    update({ genres: options.genres.includes(genre) ? options.genres.filter((item) => item !== genre) : [...options.genres, genre] })
   return (
-    <form
-      className="flex flex-col gap-5"
-      onSubmit={(event) => {
-        event.preventDefault()
-        onSubmit()
-      }}
-    >
-      <ChoiceRow label="¿Cuántas opciones?">
-        {([1, 2, 3, 4] as const).map((count) => (
-          <Choice
-            key={count}
-            pressed={answers.count === count}
-            onClick={() => onChange({ ...answers, count: count as SorteoCount })}
-          >
-            {count}
-          </Choice>
-        ))}
-      </ChoiceRow>
-      <ChoiceRow label="¿Qué te apetece?">
-        <Choice pressed={answers.moods.length === 0} onClick={() => onChange({ ...answers, moods: [] })}>
-          Cualquiera
-        </Choice>
-        {([
-          ['scifi', 'Ciencia ficción y aventura'],
-          ['drama', 'Drama'],
-          ['comedy', 'Comedia'],
-          ['action', 'Acción'],
-        ] as const).map(([mood, label]) => (
-          <Choice
-            key={mood}
-            pressed={answers.moods.includes(mood)}
-            onClick={() =>
-              onChange({
-                ...answers,
-                moods: answers.moods.includes(mood)
-                  ? answers.moods.filter((item) => item !== mood)
-                  : [...answers.moods, mood],
-              })
-            }
-          >
-            {label}
-          </Choice>
-        ))}
-      </ChoiceRow>
-      <ChoiceRow label="Duración máxima">
-        <Choice pressed={answers.duration === 'any'} onClick={() => onChange({ ...answers, duration: 'any' as SorteoDuration })}>
-          Cualquiera
-        </Choice>
-        <Choice pressed={answers.duration === 'under2h'} onClick={() => onChange({ ...answers, duration: 'under2h' })}>
-          Menos de 2 h
-        </Choice>
-        <Choice pressed={answers.duration === 'under2h30'} onClick={() => onChange({ ...answers, duration: 'under2h30' })}>
-          Menos de 2,5 h
-        </Choice>
-      </ChoiceRow>
-      <ChoiceRow label="¿Dónde?">
-        <Choice pressed={answers.where === 'any'} onClick={() => onChange({ ...answers, where: 'any' as SorteoWhere })}>
-          Cualquiera
-        </Choice>
-        <Choice pressed={answers.where === 'netflix'} onClick={() => onChange({ ...answers, where: 'netflix' })}>
-          Netflix
-        </Choice>
-        <Choice pressed={answers.where === 'prime'} onClick={() => onChange({ ...answers, where: 'prime' })}>
-          Prime
-        </Choice>
-        <Choice pressed={answers.where === 'appletv_plus'} onClick={() => onChange({ ...answers, where: 'appletv_plus' })}>
-          Apple TV+
-        </Choice>
-        <Choice pressed={answers.where === 'appletv_store'} onClick={() => onChange({ ...answers, where: 'appletv_store' })}>
-          Alquiler o compra en Apple TV
-        </Choice>
-      </ChoiceRow>
-      <ChoiceRow label="¿Excluir las que ya has visto?" hint="Las que has marcado como no me interesa no entran nunca.">
-        <Choice pressed={answers.excludeWatched} onClick={() => onChange({ ...answers, excludeWatched: true })}>
-          Sí
-        </Choice>
-        <Choice pressed={!answers.excludeWatched} onClick={() => onChange({ ...answers, excludeWatched: false })}>
-          No
-        </Choice>
-      </ChoiceRow>
-      <ChoiceRow label="¿Para los dos?" hint="Quita lo que cualquiera de los dos ya vio u ocultó (hace falta el hogar en Perfil).">
-        <Choice pressed={answers.forTwo} onClick={() => onChange({ ...answers, forTwo: true })}>
-          Sí
-        </Choice>
-        <Choice pressed={!answers.forTwo} onClick={() => onChange({ ...answers, forTwo: false })}>
-          Solo yo
-        </Choice>
-      </ChoiceRow>
-      <Button type="submit" className="h-11">
-        Sortear
-      </Button>
-    </form>
-  )
-}
-
-function SorteoSpin({
-  movies,
-  picks,
-  onDone,
-}: {
-  movies: MovieDetails[]
-  picks: MovieDetails[]
-  onDone: () => void
-}) {
-  const posters = useMemo(() => {
-    const withArt = movies.filter((movie) => movie.poster_url)
-    return withArt.length > 0 ? withArt : movies
-  }, [movies])
-  const reduced = usePrefersReducedMotion()
-  const [done, setDone] = useState(() => new Set<string>())
-  const onDoneRef = useRef(onDone)
-  onDoneRef.current = onDone
-
-  useEffect(() => {
-    if (reduced || picks.length === 0) onDoneRef.current()
-  }, [picks.length, reduced])
-
-  useEffect(() => {
-    if (reduced || picks.length === 0 || done.size < picks.length) return
-    const timer = window.setTimeout(() => onDoneRef.current(), 550)
-    return () => window.clearTimeout(timer)
-  }, [done, picks.length, reduced])
-
-  if (reduced) return null
-
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-live="polite" aria-label="Sorteando películas">
-      {picks.map((pick, index) => (
-        <Reel
-          key={`${pick.id}-${index}`}
-          pick={pick}
-          posters={posters}
-          delay={index * 180}
-          onStop={() => setDone((current) => new Set(current).add(`${pick.id}-${index}`))}
-        />
-      ))}
+    <div className="mt-2 flex flex-1 flex-col">
+      {household && (
+        <>
+          <p className="mt-5 mb-2 text-sm text-muted-foreground">Para quién</p>
+          <Segmented
+            label="Para quién"
+            value={options.forTwo ? 'two' : 'me'}
+            onChange={(value) => update({ forTwo: value === 'two' })}
+            options={[
+              { value: 'two', label: 'Los dos' },
+              { value: 'me', label: 'Solo yo' },
+            ]}
+          />
+        </>
+      )}
+      <p className="mt-6 mb-2 text-sm text-muted-foreground">Ganas de</p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Géneros">
+        {genres.map((genre) => {
+          const on = options.genres.includes(genre)
+          return (
+            <button
+              key={genre}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggleGenre(genre)}
+              className={cn(
+                'h-9 rounded-full px-3.5 text-[13px] transition-colors',
+                on ? 'bg-[var(--pantalla)] font-medium text-[var(--sala)]' : 'bg-[var(--butaca)] text-muted-foreground',
+              )}
+            >
+              {genreLabel(genre)}
+            </button>
+          )
+        })}
+      </div>
+      {options.genres.length === 0 && <p className="mt-2 text-xs text-muted-foreground">Sin elegir, vale cualquiera.</p>}
+      <div className="mt-6 flex items-baseline justify-between">
+        <p className="text-sm text-muted-foreground">Tiempo</p>
+        <p className="text-sm tabular-nums">
+          <span className="font-semibold text-[var(--cream)]">{runtimeLabel(options.maxRuntime)}</span>
+        </p>
+      </div>
+      <input
+        type="range"
+        min={MIN}
+        max={MAX}
+        step={10}
+        value={slider}
+        aria-label="Duración máxima"
+        aria-valuetext={runtimeLabel(options.maxRuntime)}
+        onChange={(event) => {
+          const value = Number(event.target.value)
+          update({ maxRuntime: value >= MAX ? null : value })
+        }}
+        className="mt-1 h-11 w-full cursor-pointer accent-[var(--accent)]"
+      />
+      <div className="mt-2 flex min-h-12 items-center justify-between gap-3 border-t border-[var(--butaca)] pt-2 text-sm">
+        <span>Incluir las de comprar</span>
+        <Switch checked={options.includeBuy} onChange={(value) => update({ includeBuy: value })} label="Incluir las de comprar" />
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">Siempre fuera: lo que ya vieron, lo oculto y el terror.</p>
+      <div className="mt-auto pt-6">
+        <p className="mb-2 text-center text-sm text-muted-foreground" aria-live="polite">
+          {count === 0 ? 'Ninguna encaja. Prueben con más géneros o más tiempo.' : count === 1 ? '1 opción' : `${count} opciones`}
+        </p>
+        <Button type="button" className="h-12 w-full text-base" disabled={count === 0} onClick={onDraw}>
+          <Dice5Icon />
+          Sortear
+        </Button>
+      </div>
     </div>
   )
 }
 
-function Reel({
-  pick,
-  posters,
-  delay,
-  onStop,
-}: {
-  pick: MovieDetails
-  posters: MovieDetails[]
-  delay: number
-  onStop: () => void
-}) {
-  const [current, setCurrent] = useState(() => posters[0] ?? pick)
-  const onStopRef = useRef(onStop)
-  onStopRef.current = onStop
-
+// Ruleta: los pósters pasan cada vez más despacio y se detiene en la elegida.
+function Spin({ candidates, winner, onDone }: { candidates: MovieDetails[]; winner: MovieDetails; onDone: () => void }) {
+  const reel = useMemo(() => {
+    const others = shuffle(candidates.filter((movie) => movie.id !== winner.id)).slice(0, 11)
+    const base = others.length > 0 ? others : [winner]
+    return [...Array.from({ length: 14 }, (_, index) => base[index % base.length]), winner]
+  }, [candidates, winner])
+  const [index, setIndex] = useState(0)
+  const done = useRef(onDone)
   useEffect(() => {
-    const source = posters.length > 0 ? posters : [pick]
-    let frame = 0
-    let wait = 45
+    done.current = onDone
+  })
+  useEffect(() => {
+    let step = 0
     let timer = 0
-    const tick = () => {
-      frame += 1
-      wait = Math.min(420, wait * 1.16 + 8)
-      const next = source[frame % source.length]
-      if (next) setCurrent(next)
-      if (wait >= 380) {
-        setCurrent(pick)
-        onStopRef.current()
+    const total = reel.length - 1
+    const next = () => {
+      step += 1
+      setIndex(step)
+      if (step >= total) {
+        timer = window.setTimeout(() => done.current(), 450)
         return
       }
-      timer = window.setTimeout(tick, wait)
+      const progress = step / total
+      timer = window.setTimeout(next, 50 + Math.pow(progress, 2.4) * (SPIN_MS / 6))
     }
-    timer = window.setTimeout(tick, delay)
+    timer = window.setTimeout(next, 60)
     return () => window.clearTimeout(timer)
-  }, [delay, pick, posters])
-
+  }, [reel])
+  const at = (offset: number) => reel[Math.max(0, Math.min(reel.length - 1, index + offset))]
   return (
-    <div className="overflow-hidden rounded-xl bg-card shadow-[0_20px_50px_rgba(0,0,0,0.35)]">
-      <div className="aspect-[2/3]">
-        <Poster src={current.poster_url} title={primaryTitle(current)} />
+    <div className="flex flex-1 flex-col items-center justify-center" aria-live="polite">
+      <Reel left={at(-1)} center={at(0)} right={at(1)} />
+    </div>
+  )
+}
+
+function Reel({ left, center, right }: { left: MovieDetails; center: MovieDetails; right: MovieDetails }) {
+  return (
+    <div className="flex items-center justify-center gap-3">
+      <div className="w-20 shrink-0 opacity-35">
+        <Frame movie={left} />
+      </div>
+      <div className="w-44 shrink-0 shadow-[0_24px_48px_rgba(0,0,0,0.55)] outline-2 outline-offset-4 outline-[var(--accent)] rounded-[10px]">
+        <Frame movie={center} eager />
+      </div>
+      <div className="w-20 shrink-0 opacity-35">
+        <Frame movie={right} />
       </div>
     </div>
   )
 }
 
-function SorteoOutcome({
-  result,
-  onRepeat,
+function Frame({ movie, eager = false }: { movie: MovieDetails; eager?: boolean }) {
+  return (
+    <div className="aspect-[2/3] overflow-hidden rounded-[10px] bg-card">
+      <Poster src={movie.poster_url} title={primaryTitle(movie)} size="card" eager={eager} />
+    </div>
+  )
+}
+
+function Result({
+  movie,
+  canRetry,
+  onRetry,
   onEdit,
+  onOpenFicha,
 }: {
-  result: SorteoResult | null
-  onRepeat: () => void
+  movie: MovieDetails
+  canRetry: boolean
+  onRetry: () => void
   onEdit: () => void
+  onOpenFicha: () => void
 }) {
-  if (!result || result.picks.length === 0) {
-    return (
-      <div className="space-y-4">
-        <p className="text-muted-foreground">No he encontrado ninguna película que encaje, ni relajando los filtros.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={onEdit}>
-            Cambiar preguntas
-          </Button>
+  const title = primaryTitle(movie)
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="mt-4 flex justify-center">
+        <div className="w-48 rounded-[10px] shadow-[0_24px_48px_rgba(0,0,0,0.55)]">
+          <Frame movie={movie} eager />
         </div>
       </div>
-    )
-  }
-
-  return (
-    <div className="space-y-5">
-      {result.notes.length > 0 && (
-        <ul className="space-y-1 text-sm text-muted-foreground">
-          {result.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
-      <div className={`grid gap-x-3 gap-y-8 ${result.picks.length === 1 ? 'sm:grid-cols-1 sm:max-w-xs' : 'grid-cols-2 lg:grid-cols-4'}`}>
-        {result.picks.map((movie) => (
-          <MovieCard key={movie.id} movie={movie} />
-        ))}
+      <div className="mt-5 flex flex-col items-center gap-1.5 text-center">
+        <h2 className="font-serif text-2xl leading-tight font-semibold text-balance">{title}</h2>
+        <FactsLine movie={movie} />
+        <ScoresLine movie={movie} />
+        <WatchTag movie={movie} withProvider />
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={onRepeat}>
-          Repetir
-        </Button>
-        <Button type="button" variant="secondary" onClick={onEdit}>
-          Cambiar preguntas
-        </Button>
+      <div className="mt-auto pt-6">
+        <TrailerCta url={movie.trailer_url} title={title} href={`/pelicula/${movie.id}`} className="mt-0 md:w-full" />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Button type="button" variant="secondary" className="h-11" disabled={!canRetry} onClick={onRetry}>
+            Otra
+          </Button>
+          <Button asChild variant="secondary" className="h-11">
+            <Link to={`/pelicula/${movie.id}`} viewTransition onClick={onOpenFicha}>
+              Ver ficha
+            </Link>
+          </Button>
+        </div>
+        <button type="button" onClick={onEdit} className="mt-2 h-10 w-full text-sm text-muted-foreground hover:text-foreground">
+          Cambiar opciones
+        </button>
       </div>
     </div>
   )
-}
-
-function ChoiceRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <fieldset className="min-w-0">
-      <legend className="text-xs text-muted-foreground">{label}</legend>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-      <div className="mt-2 flex flex-wrap gap-2">{children}</div>
-    </fieldset>
-  )
-}
-
-function Choice({
-  pressed,
-  onClick,
-  children,
-}: {
-  pressed: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={`h-10 rounded-full px-4 text-sm ${pressed ? 'bg-[var(--accent)] text-[#1a140c]' : 'bg-card text-muted-foreground ring-1 ring-border'}`}
-    >
-      {children}
-    </button>
-  )
-}
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  )
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => setReduced(media.matches)
-    sync()
-    media.addEventListener('change', sync)
-    return () => media.removeEventListener('change', sync)
-  }, [])
-  return reduced
 }

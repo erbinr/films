@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { PlayIcon } from 'lucide-react'
 import { TrailerDialog } from '@/components/trailer-dialog'
 import { Button } from '@/components/ui/button'
+import { cn } from 'cn'
 
 // Película elegida en Hoy: póster a la izquierda (con el mismo toque que en Catálogo) y la línea de datos al lado.
 export function HoyFeature({ poster, children, label }: { poster: ReactNode; children: ReactNode; label: string }) {
@@ -15,12 +16,12 @@ export function HoyFeature({ poster, children, label }: { poster: ReactNode; chi
 }
 
 // El botón grande de Hoy es «Ver tráiler». Sin tráiler, lleva a la ficha.
-export function TrailerCta({ url, title, href }: { url: string | null | undefined; title: string; href: string | null }) {
+export function TrailerCta({ url, title, href, className }: { url: string | null | undefined; title: string; href: string | null; className?: string }) {
   const [open, setOpen] = useState(false)
   if (!url) {
     if (!href) return null
     return (
-      <Button asChild className="mt-4 h-12 w-full text-base md:w-auto md:px-8">
+      <Button asChild className={cn('mt-4 h-12 w-full text-base md:w-auto md:px-8', className)}>
         <Link to={href} viewTransition>
           Ver ficha
         </Link>
@@ -29,7 +30,7 @@ export function TrailerCta({ url, title, href }: { url: string | null | undefine
   }
   return (
     <>
-      <Button type="button" className="mt-4 h-12 w-full text-base md:w-auto md:px-8" onClick={() => setOpen(true)}>
+      <Button type="button" className={cn('mt-4 h-12 w-full text-base md:w-auto md:px-8', className)} onClick={() => setOpen(true)}>
         <PlayIcon className="fill-current" />
         Ver tráiler
       </Button>
