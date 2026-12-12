@@ -1,50 +1,20 @@
-import type { MovieDetails, UserStatus, WatchStatus } from '@/lib/types'
+import type { MovieDetails, UserStatus } from '@/lib/types'
 
-export type SorteoCount = 1 | 2 | 3 | 4
-export type SorteoMood = 'scifi' | 'drama' | 'comedy' | 'action'
-export type SorteoDuration = 'any' | 'under2h' | 'under2h30'
-export type SorteoWhere = 'any' | 'netflix' | 'prime' | 'appletv_plus' | 'appletv_store'
+// Sorteo: tres decisiones (para quién, ganas de, tiempo) y un interruptor para incluir lo de comprar.
+// Siempre fuera: lo ya visto, lo oculto y el terror.
 
-export type SorteoAnswers = {
-  count: SorteoCount
-  moods: SorteoMood[]
-  duration: SorteoDuration
-  where: SorteoWhere
-  excludeWatched: boolean
+export type SorteoOptions = {
   forTwo: boolean
+  genres: string[]
+  /** Minutos como máximo; null = sin límite. */
+  maxRuntime: number | null
+  includeBuy: boolean
 }
 
-export type SorteoRelaxation = 'duration' | 'mood' | 'where' | 'watched'
 
-export type SorteoResult = {
-  picks: MovieDetails[]
-  relaxed: SorteoRelaxation[]
-  notes: string[]
-}
+export const defaultSorteoOptions: SorteoOptions = { forTwo: true, genres: [], maxRuntime: 150, includeBuy: false }
 
 const HORROR = /terror|horror/
-const MOOD_MATCH: Record<Exclude<SorteoMood, 'any'>, RegExp> = {
-  scifi: /ciencia ficcion|aventura|sci-?fi|science fiction/,
-  drama: /drama/,
-  comedy: /comedia|comedy/,
-  action: /accion|action/,
-}
-
-export const SORTEO_RELAX_NOTES: Record<SorteoRelaxation, string> = {
-  duration: 'He quitado el límite de duración para encontrar opciones.',
-  mood: 'He abierto el género para encontrar opciones.',
-  where: 'He buscado en todos los catálogos para encontrar opciones.',
-  watched: 'He incluido películas que ya has visto para completar el sorteo.',
-}
-
-export const defaultSorteoAnswers: SorteoAnswers = {
-  count: 1,
-  moods: [],
-  duration: 'any',
-  where: 'any',
-  excludeWatched: true,
-  forTwo: false,
-}
 
 export function foldGenre(value: string): string {
   return value
@@ -57,50 +27,72 @@ export function isHorrorMovie(movie: MovieDetails): boolean {
   return movie.genres.some((genre) => HORROR.test(foldGenre(genre)))
 }
 
-function statusOf(movie: MovieDetails, statuses: UserStatus[]): WatchStatus | undefined {
-  return statuses.find((row) => row.movie_id === movie.id)?.status
-}
-
-function matchesMood(movie: MovieDetails, moods: readonly SorteoMood[]): boolean {
-  if (moods.length === 0) return true
-  return moods.some((mood) => {
-    const pattern = MOOD_MATCH[mood]
-    return movie.genres.some((genre) => pattern.test(foldGenre(genre)))
-  })
-}
-
-function matchesDuration(movie: MovieDetails, duration: SorteoDuration): boolean {
-  if (duration === 'any') return true
-  if (movie.runtime == null) return false
-  if (duration === 'under2h') return movie.runtime < 120
-  return movie.runtime < 150
-}
-
-function matchesWhere(movie: MovieDetails, where: SorteoWhere): boolean {
-  if (where === 'any') return true
-  return movie.availability.some((row) => {
-    if (where === 'appletv_store') return row.provider === 'appletv_store' && (row.type === 'rent' || row.type === 'buy')
-    return row.provider === where
-  })
-}
-
-export function sorteoPool(
-  movies: MovieDetails[],
-  statuses: UserStatus[],
-  answers: SorteoAnswers,
-  relaxed: readonly SorteoRelaxation[] = [],
-): MovieDetails[] {
-  const skip = new Set(relaxed)
+// Candidatas con las opciones elegidas. `statuses` ya viene unido para los dos si hace falta.
+export function sorteoCandidates(movies: MovieDetails[], statuses: UserStatus[], options: SorteoOptions, country: string): MovieDetails[] {
+  const byMovie = new Map(statuses.map((row) => [row.movie_id, row.status]))
+  const genres = new Set(options.genres)
   return movies.filter((movie) => {
     if (isHorrorMovie(movie)) return false
-    const status = statusOf(movie, statuses)
-    if (status === 'not_interested') return false
-    if (answers.excludeWatched && !skip.has('watched') && status === 'watched') return false
-    if (!skip.has('mood') && !matchesMood(movie, answers.moods)) return false
-    if (!skip.has('duration') && !matchesDuration(movie, answers.duration)) return false
-    if (!skip.has('where') && !matchesWhere(movie, answers.where)) return false
+    const status = byMovie.get(movie.id)
+    if (status === 'watched' || status === 'not_interested') return false
+    if (genres.size > 0 && !movie.genres.some((genre) => genres.has(genre))) return false
+    if (options.maxRuntime != null && (movie.runtime == null || movie.runtime > options.maxRuntime)) return false
+    const offers = movie.availability.filter((row) => row.country === country)
+    if (offers.length === 0) return false
+    if (!options.includeBuy && !offers.some((row) => row.type === 'subscription')) return false
     return true
   })
+}
+
+// Géneros para elegir: los que tienen candidatas sin filtrar por género, de más a menos (sin terror).
+export function sorteoGenres(candidates: MovieDetails[], limit = 8): string[] {
+  const counts = new Map<string, number>()
+  for (const movie of candidates) for (const genre of movie.genres) counts.set(genre, (counts.get(genre) ?? 0) + 1)
+  return [...counts.entries()]
+    .filter(([genre]) => !HORROR.test(foldGenre(genre)))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'))
+    .slice(0, limit)
+    .map(([genre]) => genre)
+}
+
+// Elige una al azar, evitando repetir la anterior si hay más.
+export function drawOne(candidates: MovieDetails[], previous: string | null = null, rand: () => number = Math.random): MovieDetails | null {
+  const pool = candidates.length > 1 && previous ? candidates.filter((movie) => movie.id !== previous) : candidates
+  if (pool.length === 0) return null
+  return pool[Math.floor(rand() * pool.length)] ?? pool[0]
+}
+
+export function runtimeLabel(minutes: number | null): string {
+  if (minutes == null) return 'Sin límite'
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return `Hasta ${hours} h${rest ? ` ${String(rest).padStart(2, '0')}` : ''}`
+}
+
+const KEY = 'films.sorteo'
+
+export function readSorteoOptions(storage: Pick<Storage, 'getItem'> | null): SorteoOptions {
+  try {
+    const raw = storage?.getItem(KEY)
+    if (!raw) return defaultSorteoOptions
+    const value = JSON.parse(raw) as Partial<SorteoOptions>
+    return {
+      forTwo: typeof value.forTwo === 'boolean' ? value.forTwo : defaultSorteoOptions.forTwo,
+      genres: Array.isArray(value.genres) ? value.genres.filter((genre): genre is string => typeof genre === 'string') : [],
+      maxRuntime: value.maxRuntime === null || typeof value.maxRuntime === 'number' ? value.maxRuntime : defaultSorteoOptions.maxRuntime,
+      includeBuy: value.includeBuy === true,
+    }
+  } catch {
+    return defaultSorteoOptions
+  }
+}
+
+export function writeSorteoOptions(storage: Pick<Storage, 'setItem'> | null, options: SorteoOptions) {
+  try {
+    storage?.setItem(KEY, JSON.stringify(options))
+  } catch {
+    // sin almacenamiento: no se recuerda
+  }
 }
 
 export function shuffle<T>(items: readonly T[], rand: () => number = Math.random): T[] {
@@ -115,38 +107,6 @@ export function shuffle<T>(items: readonly T[], rand: () => number = Math.random
   }
   return next
 }
-
-const RELAX_ORDER: SorteoRelaxation[] = ['duration', 'mood', 'where', 'watched']
-
-export function pickSorteo(
-  movies: MovieDetails[],
-  statuses: UserStatus[],
-  answers: SorteoAnswers,
-  rand: () => number = Math.random,
-): SorteoResult {
-  const relaxed: SorteoRelaxation[] = []
-  let pool = sorteoPool(movies, statuses, answers, relaxed)
-
-  for (const step of RELAX_ORDER) {
-    if (pool.length >= answers.count) break
-    if (step === 'duration' && answers.duration === 'any') continue
-    if (step === 'mood' && answers.moods.length === 0) continue
-    if (step === 'where' && answers.where === 'any') continue
-    if (step === 'watched' && !answers.excludeWatched) continue
-    relaxed.push(step)
-    pool = sorteoPool(movies, statuses, answers, relaxed)
-  }
-
-  const picks = shuffle(pool, rand).slice(0, Math.min(answers.count, pool.length))
-  const notes = relaxed.map((step) => SORTEO_RELAX_NOTES[step])
-  if (picks.length === 0) {
-    notes.push('No he encontrado ninguna película que encaje, ni relajando los filtros.')
-  } else if (picks.length < answers.count) {
-    notes.push(`Solo he encontrado ${picks.length} ${picks.length === 1 ? 'película' : 'películas'} con estos criterios.`)
-  }
-  return { picks, relaxed, notes }
-}
-
 
 export function mergeHouseholdStatuses(mine: UserStatus[], partner: UserStatus[]): UserStatus[] {
   const byMovie = new Map<string, UserStatus>()
