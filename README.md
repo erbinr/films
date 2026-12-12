@@ -158,7 +158,7 @@ La página `/cinema` no pide cuenta. El Worker lee el cartel en JSON, no el HTML
 
 El slug de la sala es `cinemas-nos-forum-madeira` (el nombre en minúsculas, espacios por guiones). La ficha para comprar lleva `?cinema=ForumMadeira`.
 
-Las sesiones se guardan primero. TMDB llega en tandas posteriores y se cachea en `films_cinema_bill.tmdb_cache`, no en `films_movies`. El país sale de `production_countries` / `origin_country` en la misma ficha de TMDB. IMDb y Rotten Tomatoes se reutilizan de `films_movies` si la película ya está en el catálogo; si no, y existe `OMDB_API_KEY`, una petición a OMDb por película, también en tandas y cacheada. No hace falta migración nueva.
+Las sesiones se guardan primero. TMDB llega en tandas posteriores y se cachea en `films_cinema_bill.tmdb_cache`. Al cerrar el cartel, las películas con ficha TMDB se vuelcan al catálogo permanente (ver «Catálogo permanente de la cartelera»). El país sale de `production_countries` / `origin_country` en la misma ficha de TMDB. IMDb y Rotten Tomatoes se reutilizan de `films_movies` si la película ya está en el catálogo; si no, y existe `OMDB_API_KEY`, una petición a OMDb por película, también en tandas y cacheada. No hace falta migración nueva.
 
 Cada invocación gasta como mucho 36 subrequests (el plan Free corta a los 50). Un cartel de unas 20 películas sale en unas 5 invocaciones la primera vez, y en 2 cuando la caché de TMDB ya existe. El cron de cada 10 minutos sigue solo; `POST /api/admin/cinema/refresh` avanza una tanda y responde `done` / `pending`. `GET /api/cinema` devuelve lo que haya guardado y, como mucho, arranca una tanda en segundo plano.
 
@@ -209,6 +209,17 @@ La base es el proyecto Supabase compartido «bucky». Reglas para cada migració
 - `20261212203000_films_0014_rating_half_points.sql`: la nota personal pasa de entero a `numeric(3,1)` en pasos de 0,5 (1 a 10). Las notas existentes no cambian. Hay que aplicarla antes de publicar la 0.14.0: con la columna entera, guardar un 7,5 falla.
 - `20261212211500_films_0015_country_metascore.sql`: añade a `films_movies` el país de producción (`country_code`, ISO alfa-2) y el Metascore (`metascore`, 0-100). El Worker los rellena al ingestar y en el refresco semanal, así que las fichas antiguas se completan solas en unos días. Hay que aplicarla antes de publicar la 0.17.0: la app y el Worker ya piden esas columnas y sin ellas el catálogo no carga.
 - Sin conexión, los visionados se guardan en su propia cola (`watch-queue`) con un id generado en el cliente, así reenviarlos no los duplica.
+
+## Catálogo permanente de la cartelera
+
+Desde la 0.20.0 (migración `20261212220000_films_0016_cinema_catalog.sql`), toda película del cartel de NOS Forum Madeira con ficha TMDB entra en `films_movies` y no se borra nunca.
+
+- Columnas nuevas en `films_movies`: `catalog_visible` (el flag), `catalog_source` (`catalog` o `cinema`), `in_cinema` (está en el cartel actual) y `cinema_left_at` (cuándo salió por última vez). En `films_cinema_bill`, `catalog_synced_for` guarda qué cartel ya se volcó.
+- Al cerrar cada cartel (fase `ready`), el Worker llama una vez a `films_cinema_catalog_sync` (solo service role): inserta las que faltan sin pisar fichas existentes, marca `in_cinema`, completa notas que falten y oculta las de origen `cinema` que ya no están en el cartel y no tienen ninguna oferta en `films_availability`. Si falla, el siguiente tick lo reintenta. Gasta 2 subrequests (RPC y guardar la marca) del presupuesto del cinema (36).
+- Un trigger en `films_availability` vuelve visible la ficha en cuanto llega una oferta (streaming, alquiler o compra, en cualquier país). No hay duplicados: la ingesta, «Buscar fuera» y el refresco semanal hacen upsert por `tmdb_id`, así que caen en la misma ficha.
+- La app: la lista principal del catálogo enseña lo que se ve en casa en el país elegido más lo que está en cartelera («En cines»). Las ocultas salen al buscar por nombre, su ficha se abre y se pueden marcar como vistas (y entonces salen en Vistas). El sorteo sigue usando solo lo que se puede ver en casa.
+- Añadir a mano una película oculta desde «Buscar fuera» la pasa a `catalog`: ya no se vuelve a ocultar sola.
+- Los valores solo cambian en las transiciones (entra o sale del cartel, llega una oferta), así que `updated_at` no se toca en cada cartel y el refresco semanal sigue su orden.
 
 ## PWA y sin conexión
 

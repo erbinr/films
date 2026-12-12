@@ -14,7 +14,7 @@ import { ExternalSearch } from '@/components/external-search'
 import { SorteoDialog } from '@/components/sorteo-dialog'
 import { PageState } from '@/components/page-state'
 import { PosterGridSkeleton } from '@/components/skeletons'
-import { filterMovies, isSortKey, moviesOnShelf } from '@/lib/catalog'
+import { filterMovies, isSortKey, moviesOnShelf, searchPool } from '@/lib/catalog'
 import { providerLabel } from '@/lib/providers'
 import { formatRuntimeShort, formatScore } from '@/lib/format'
 import type { CatalogFilters, Shelf, SortKey } from '@/lib/types'
@@ -40,7 +40,7 @@ export function CatalogPage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filters = readFilters(params)
   const shelf = readShelf(params.get('coleccion'))
-  const pool = shelfSource(catalog, shelf)
+  const pool = shelfSource(catalog, shelf, filters.q)
   const genres = useMemo(
     () => [...new Set(pool.flatMap((movie) => movie.genres))].sort((a, b) => a.localeCompare(b, 'es')),
     [pool],
@@ -389,7 +389,9 @@ function numberParam(value: string | null): number | null {
 }
 
 
-function shelfSource(catalog: ReturnType<typeof useCatalog>, shelf: Shelf) {
+// Vistas enseña todo lo visto, también lo que ya salió de cartelera. En las demás, las fichas ocultas
+// solo aparecen al buscar por nombre.
+function shelfSource(catalog: ReturnType<typeof useCatalog>, shelf: Shelf, query: string) {
   if (shelf === 'vistas') return catalog.movies
-  return catalog.browseMovies
+  return searchPool(catalog.shelfMovies, catalog.movies, query)
 }

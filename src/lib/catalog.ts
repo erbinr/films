@@ -28,6 +28,24 @@ export function moviesOnShelf(
   })
 }
 
+/**
+ * Lista principal del catálogo: lo que se puede ver en casa en el país elegido y lo que está ahora en la
+ * cartelera de NOS. Las fichas ocultas (salieron de cartelera sin plataforma) no salen aquí.
+ */
+export function isOnCatalogShelf(movie: MovieDetails, availableHere: boolean): boolean {
+  if (!movie.catalog_visible) return false
+  return availableHere || movie.in_cinema
+}
+
+/** Al buscar por nombre también aparecen las ocultas, para abrir su ficha y marcarlas como vistas. */
+export function searchPool(shelfMovies: MovieDetails[], allMovies: MovieDetails[], query: string): MovieDetails[] {
+  if (!query.trim()) return shelfMovies
+  const hidden = allMovies.filter((movie) => !movie.catalog_visible)
+  if (hidden.length === 0) return shelfMovies
+  const seen = new Set(shelfMovies.map((movie) => movie.id))
+  return [...shelfMovies, ...hidden.filter((movie) => !seen.has(movie.id))]
+}
+
 export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): MovieDetails[] {
   const query = fold(filters.q.trim())
   const matched = movies.filter((movie) => {

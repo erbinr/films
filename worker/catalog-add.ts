@@ -43,7 +43,11 @@ export async function addCatalogMovie(
 ): Promise<{ movie: StoredMovie; created: boolean }> {
   if (!Number.isInteger(tmdbId) || tmdbId <= 0) throw new RateLimitError('Identificador no válido.')
   const already = await findMovieByTmdbId(env, tmdbId)
-  if (already) return { movie: already, created: false }
+  if (already) {
+    // Añadirla a mano la saca del ciclo de cartelera: pasa a ser del catálogo y no se vuelve a ocultar.
+    await promoteToCatalog(env, already.id)
+    return { movie: already, created: false }
+  }
   await assertRate(env, userId, 'add', ADD_LIMIT, ADD_WINDOW_MS)
   const results = await ingestMovies(env, { movies: [{ tmdb_id: tmdbId }] })
   const result = results[0]
@@ -63,6 +67,14 @@ export async function addCatalogMovie(
 }
 
 export class RateLimitError extends Error {}
+
+async function promoteToCatalog(env: FilmsEnv, movieId: string): Promise<void> {
+  await rest(env, `films_movies?id=eq.${movieId}&or=(catalog_source.eq.cinema,catalog_visible.is.false)`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ catalog_source: 'catalog', catalog_visible: true }),
+  })
+}
 
 async function assertRate(
   env: FilmsEnv,

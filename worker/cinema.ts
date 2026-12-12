@@ -1,3 +1,4 @@
+import { syncCinemaCatalog } from './cinema-catalog'
 import { readCatalogRatings, readCinemaBill, writeCinemaBill, type CinemaBillRow, type FilmsEnv } from './db'
 import { FORUM_MADEIRA, listingsFromGraphql, matchTitle, sessionsForTheater, sessionsUrl, theaterMoviesUrl, type NosListing } from './nos'
 import { isImdbId, parseImdbDatasetRatings } from './imdb'
@@ -122,6 +123,11 @@ function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>)
     },
     ratings: ratingsFor(env, budget, imdbDataset),
     synopsis: synopsisFor(env, budget),
+    async catalog(films: BillFilm[]) {
+      if (!budget.charge()) throw new Error('presupuesto')
+      const result = await syncCinemaCatalog(env, films)
+      console.log(JSON.stringify({ message: 'cinema catalog', ...result }))
+    },
     async save(state: SyncState) {
       if (!budget.charge()) throw new Error('presupuesto')
       await writeCinemaBill(env, serialize(state))
@@ -398,6 +404,7 @@ function parseState(row: CinemaBillRow): SyncState {
     films: parseFilms(row.films),
     seen: Array.isArray(row.seen) ? row.seen.filter((item): item is string => typeof item === 'string') : [],
     cache: parseCache(row.tmdb_cache),
+    catalog_synced_for: typeof row.catalog_synced_for === 'string' ? row.catalog_synced_for : null,
   }
 }
 
@@ -414,6 +421,7 @@ function serialize(state: SyncState): CinemaBillRow {
     tmdb_cache: state.cache,
     phase: state.phase,
     fetched_at: state.fetched_at,
+    catalog_synced_for: state.catalog_synced_for,
   }
 }
 

@@ -38,11 +38,25 @@ export function ScoresLine({ movie, className, short = false }: { movie: DataMov
 }
 
 // «Ver» si está en alguna suscripción del país; «Comprar» si solo se alquila o compra.
-export function WatchTag({ movie, withProvider = false }: { movie: Pick<MovieDetails, 'availability'>; withProvider?: boolean }) {
+export function WatchTag({
+  movie,
+  withProvider = false,
+}: {
+  movie: Pick<MovieDetails, 'availability'> & Partial<Pick<MovieDetails, 'in_cinema'>>
+  withProvider?: boolean
+}) {
   const { country, providerNames } = usePrefs()
   const rows = orderOffers(movie.availability.filter((row) => row.country === country))
   const mode = watchMode(rows)
-  if (!mode) return null
+  if (!mode) {
+    // En la lista principal también salen las de cartelera, que aún no tienen plataforma.
+    if (!movie.in_cinema) return null
+    return (
+      <span className="inline-flex h-5 items-center rounded-md border border-[var(--gold)]/60 px-1.5 text-[11px] font-semibold text-[var(--gold)]">
+        En cines
+      </span>
+    )
+  }
   const best = rows[0]
   const name = withProvider && best ? providerLabel(best.provider, providerNames[best.provider]) : null
   return (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterMovies, moviesOnShelf, pickSuggestionDate, youtubeId } from '@/lib/catalog'
+import { filterMovies, isOnCatalogShelf, moviesOnShelf, pickSuggestionDate, searchPool, youtubeId } from '@/lib/catalog'
 import { visibleRatings } from '@/lib/format'
 import type { MovieDetails } from '@/lib/types'
 
@@ -28,6 +28,10 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   director: 'Denis Villeneuve',
   main_cast: patch.main_cast ?? null,
   created_at: patch.created_at ?? '2026-01-01T00:00:00Z',
+  catalog_visible: patch.catalog_visible ?? true,
+  catalog_source: patch.catalog_source ?? 'catalog',
+  in_cinema: patch.in_cinema ?? false,
+  cinema_left_at: patch.cinema_left_at ?? null,
   availability: patch.availability ?? [],
 })
 
@@ -166,6 +170,35 @@ describe('moviesOnShelf', () => {
     )
     expect(visible.map((item) => item.id)).toEqual(['b'])
     expect(moviesOnShelf(rows, [{ movie_id: 'a', status: 'watched' }], 'vistas').map((item) => item.id)).toEqual(['a'])
+  })
+})
+
+describe('fichas de cartelera', () => {
+  const enCines = movie({ id: 'cine', title: 'Estreno', catalog_source: 'cinema', in_cinema: true })
+  const oculta = movie({ id: 'oculta', title: 'Ya se fue', catalog_source: 'cinema', catalog_visible: false })
+  const normal = movie({ id: 'normal', title: 'Dune' })
+
+  it('la lista principal enseña lo que se ve en casa y lo que está en cartelera, nunca las ocultas', () => {
+    expect(isOnCatalogShelf(normal, true)).toBe(true)
+    expect(isOnCatalogShelf(normal, false)).toBe(false)
+    expect(isOnCatalogShelf(enCines, false)).toBe(true)
+    expect(isOnCatalogShelf(oculta, false)).toBe(false)
+    expect(isOnCatalogShelf(oculta, true)).toBe(false)
+  })
+
+  it('al buscar por nombre aparecen también las ocultas, sin duplicar', () => {
+    const shelf = [normal, enCines]
+    const all = [normal, enCines, oculta]
+    expect(searchPool(shelf, all, '')).toEqual(shelf)
+    expect(searchPool(shelf, all, '  ')).toEqual(shelf)
+    const pool = searchPool(shelf, all, 'fue')
+    expect(pool.map((item) => item.id)).toEqual(['normal', 'cine', 'oculta'])
+    const found = filterMovies(pool, { q: 'ya se fue', genre: '', provider: '', type: '', minImdb: null, minRt: null, maxRuntime: null, sort: 'title' })
+    expect(found.map((item) => item.id)).toEqual(['oculta'])
+  })
+
+  it('una oculta vista sale en Vistas', () => {
+    expect(moviesOnShelf([oculta], [{ movie_id: 'oculta', status: 'watched' }], 'vistas').map((item) => item.id)).toEqual(['oculta'])
   })
 })
 

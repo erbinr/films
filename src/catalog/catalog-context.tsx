@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/auth/auth-context'
 import { usePrefs } from '@/prefs/prefs-context'
 import { demoRepository, supabaseRepository, type FilmsRepository } from '@/data/repository'
-import { pickSuggestionDate, suggestionsForDate } from '@/lib/catalog'
+import { isOnCatalogShelf, pickSuggestionDate, suggestionsForDate } from '@/lib/catalog'
 import { todayInLisbon } from '@/lib/format'
 import { readQueue, readSnapshot, readWatchQueue, writeQueue, writeSnapshot, writeWatchQueue } from '@/lib/offline-store'
 import { availabilityInCountry, isAvailableInCountry, passesHousePrefs } from '@/lib/prefs'
@@ -29,7 +29,10 @@ type CatalogValue = CatalogSnapshot & {
   pendingCount: number
   suggestionDate: string | null
   todaySuggestions: Suggestion[]
+  /** Se pueden ver en casa en el país elegido (sorteo, mixtape, «los dos la quieren ver»). */
   browseMovies: MovieDetails[]
+  /** Lista principal del catálogo: browseMovies más lo que está en cartelera. Sin las ocultas. */
+  shelfMovies: MovieDetails[]
   offersFor: (movie: MovieDetails) => MovieDetails['availability']
   movieFor: (movieId: string) => MovieDetails | undefined
   refresh: () => Promise<void>
@@ -509,7 +512,17 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     [country, movieById, prefs, snapshot.suggestions, suggestionDate],
   )
   const browseMovies = useMemo(
-    () => snapshot.movies.filter((movie) => isAvailableInCountry(movie, country) && passesHousePrefs(movie, prefs)),
+    () =>
+      snapshot.movies.filter(
+        (movie) => movie.catalog_visible && isAvailableInCountry(movie, country) && passesHousePrefs(movie, prefs),
+      ),
+    [country, prefs, snapshot.movies],
+  )
+  const shelfMovies = useMemo(
+    () =>
+      snapshot.movies.filter(
+        (movie) => isOnCatalogShelf(movie, isAvailableInCountry(movie, country)) && passesHousePrefs(movie, prefs),
+      ),
     [country, prefs, snapshot.movies],
   )
   const offersFor = useCallback((movie: MovieDetails) => availabilityInCountry(movie, country), [country])
@@ -526,6 +539,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       suggestionDate,
       todaySuggestions,
       browseMovies,
+      shelfMovies,
       offersFor,
       movieFor,
       refresh,
@@ -549,6 +563,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       suggestionDate,
       todaySuggestions,
       browseMovies,
+      shelfMovies,
       offersFor,
       movieFor,
       refresh,

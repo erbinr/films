@@ -9,6 +9,7 @@ import { TrailerCta } from '@/components/hoy-feature'
 import { MovieActions } from '@/components/movie-actions'
 import { MovieCard } from '@/components/movie-card'
 import { MovieCast } from '@/components/movie-cast'
+import { CinemaNote } from '@/components/cinema-note'
 import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { PageState } from '@/components/page-state'
 import { Poster } from '@/components/poster'
@@ -94,6 +95,7 @@ export function MoviePage() {
           </div>
         ) : null}
         <Offers offers={offers} countryName={countryName} title={title} />
+        <CinemaNote movie={movie} />
         {movie.overview && (
           <section className="mt-8">
             <h2 className="sr-only">Sinopsis</h2>
