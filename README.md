@@ -182,10 +182,23 @@ La respuesta es un resumen por película: `status` (`upserted` o `error`), `tmdb
 - `npx wrangler deploy` con `CLOUDFLARE_API_TOKEN`, y después los tres `wrangler secret put`.
 - Elegir un `INGEST_TOKEN` y lanzar el `curl` de ingest (ajusta `mark_as_suggestion_for`).
 
+## Migraciones
+
+La base es el proyecto Supabase compartido «bucky». Reglas para cada migración nueva:
+
+- Un archivo por migración en `supabase/migrations/`, con nombre `<YYYYMMDDHHMMSS>_films_00NN_descripcion.sql` (sin el timestamp, la CLI de Supabase no la reconoce).
+- Sin `begin;` / `commit;`: cada migración ya va en su propia transacción.
+- Para cada función nueva en `public`: `revoke all ... from public;`, `revoke execute ... from anon;` (Supabase da EXECUTE a `anon` por defecto) y `grant execute ... to authenticated;` solo si hace falta. Mejor con `set search_path = ''` y nombres totalmente calificados.
+- Si se reemplazan políticas RLS, `drop policy if exists` de todas las que sustituye.
+- Tocar solo objetos `films_*`.
+- Terminar siempre con `notify pgrst, 'reload schema';`.
+- No se aplica desde el PR: se aplica en Supabase antes de fusionar el PR que la necesita.
+- Las migraciones antiguas sin timestamp (`0001` a `films_0010`) se quedan con su nombre; en la base están registradas con su propia versión.
+
 ## Hogar
 
-- `films_0011_household_rls.sql`: los miembros del hogar leen los estados de los demás (función `films_household_members`, security definer, para no chocar con la RLS de `films_profiles`).
-- `films_0012_household_together.sql`: nombre y foto de cada miembro (`display_name`, `avatar_url`, que el cliente copia de Google), el permiso `household_can_mark` y `films_mark_watched_together` para «la vimos juntos».
+- `20261212162558_films_0011_household_status_select.sql`: los miembros del hogar leen los estados de los demás (función `films_household_members`, security definer, para no chocar con la RLS de `films_profiles`).
+- `20261212162603_films_0012_household_profiles_together.sql`: nombre y foto de cada miembro (`display_name`, `avatar_url`, que el cliente copia de Google), el permiso `household_can_mark` y `films_mark_watched_together` para «la vimos juntos».
 - Sin la 0012 la app sigue funcionando: los demás aparecen como «la otra persona» y no se ofrece «la vimos juntos».
 
 ## Diario de visionados (wrapped)

@@ -52,4 +52,7 @@ end;
 $$;
 
 revoke all on function public.films_mark_watched_together(uuid, timestamptz, uuid[]) from public;
+revoke execute on function public.films_mark_watched_together(uuid, timestamptz, uuid[]) from anon;
 grant execute on function public.films_mark_watched_together(uuid, timestamptz, uuid[]) to authenticated;
+
+notify pgrst, 'reload schema';

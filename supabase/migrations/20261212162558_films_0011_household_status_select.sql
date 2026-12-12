@@ -21,6 +21,7 @@ as $$
 $$;
 
 revoke all on function public.films_household_members() from public;
+revoke execute on function public.films_household_members() from anon;
 grant execute on function public.films_household_members() to authenticated;
 
 -- Una sola política SELECT (el advisor avisa de dos permisivas): lo mío y lo del hogar.
@@ -40,3 +41,5 @@ create index if not exists films_user_status_movie_id_idx on public.films_user_s
 create index if not exists films_daily_suggestions_movie_id_idx on public.films_daily_suggestions (movie_id);
 create index if not exists films_availability_changes_movie_id_idx on public.films_availability_changes (movie_id);
 create index if not exists films_availability_change_reads_user_id_idx on public.films_availability_change_reads (user_id);
+
+notify pgrst, 'reload schema';
