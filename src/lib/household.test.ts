@@ -77,3 +77,14 @@ describe('partnerStatusNote', () => {
     expect(partnerStatusNote([])).toBeNull()
   })
 })
+
+describe('nombres del hogar', () => {
+  const nameOf = (id: string) => (id === PARTNER ? 'Vane' : null)
+  it('usa el nombre si lo hay', () => {
+    const [entry] = householdWatchlist([row(ME, 'a', 'watched')], [row(PARTNER, 'a', 'watchlist')], ME)
+    expect(householdNote(entry, ME, nameOf)).toBe('La quiere ver Vane, tú ya la viste')
+    const [both] = householdWatchlist([row(ME, 'b', 'watchlist')], [row(PARTNER, 'b', 'watchlist')], ME)
+    expect(householdNote(both, ME, nameOf)).toBe('La queréis ver tú y Vane')
+    expect(partnerStatusNote([{ ...row(PARTNER, 'a', 'watched'), rating: 9 }], nameOf)).toBe('Vane la vio y le puso un 9.')
+  })
+})

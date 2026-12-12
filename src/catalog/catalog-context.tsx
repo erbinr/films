@@ -33,7 +33,8 @@ type CatalogValue = CatalogSnapshot & {
   refresh: () => Promise<void>
   statusFor: (movieId: string) => UserStatus | undefined
   setStatus: (movieId: string, status: WatchStatus | null) => Promise<void>
-  markWatched: (movieId: string, rating: number) => Promise<void>
+  /** `together`: otros miembros del hogar que la vieron a la vez («la vimos juntos»). */
+  markWatched: (movieId: string, rating: number, together?: string[]) => Promise<void>
   setRating: (movieId: string, rating: number | null) => Promise<void>
   setWatchedAt: (movieId: string, watchedAt: string) => Promise<void>
   createList: (name: string, description: string | null) => Promise<FilmList | null>
@@ -288,8 +289,37 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     [restoreStatus, snapshot.statuses, statusByMovie, user, writeStatus],
   )
 
+  const markTogether = useCallback(
+    async (movieId: string, watchedAt: string, memberIds: string[]) => {
+      try {
+        const marked = await repo.markWatchedTogether(movieId, watchedAt, memberIds)
+        if (marked.length === 0) return
+        const now = new Date().toISOString()
+        setSnapshot((state) => {
+          const others = state.partnerStatuses.filter((row) => !(row.movie_id === movieId && marked.includes(row.user_id)))
+          const added = marked.map((userId) => {
+            const current = state.partnerStatuses.find((row) => row.movie_id === movieId && row.user_id === userId)
+            return {
+              id: current?.id ?? `together-${userId}-${movieId}`,
+              user_id: userId,
+              movie_id: movieId,
+              status: 'watched' as const,
+              rating: current?.rating ?? null,
+              watched_at: current?.status === 'watched' ? current.watched_at : watchedAt,
+              created_at: current?.created_at ?? now,
+            }
+          })
+          return { ...state, partnerStatuses: [...others, ...added] }
+        })
+      } catch {
+        toast.error('Tu nota está guardada, pero no se pudo marcar para el resto del hogar.')
+      }
+    },
+    [repo],
+  )
+
   const markWatched = useCallback(
-    async (movieId: string, rating: number) => {
+    async (movieId: string, rating: number, together: string[] = []) => {
       if (!user) return
       const previous = snapshot.statuses
       const current = statusByMovie.get(movieId)
@@ -302,12 +332,15 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         )
         putRow(movieId, saved)
         toast(`Nota ${score} de 10`)
+        if (together.length > 0 && saved && !saved.id.startsWith('pending-')) {
+          void markTogether(movieId, saved.watched_at ?? new Date().toISOString(), together)
+        }
       } catch (caught) {
         setSnapshot((state) => ({ ...state, statuses: previous }))
         toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar la nota')
       }
     },
-    [snapshot.statuses, statusByMovie, user, writeStatus],
+    [markTogether, snapshot.statuses, statusByMovie, user, writeStatus],
   )
 
   const patchStatus = useCallback(

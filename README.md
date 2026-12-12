@@ -182,6 +182,12 @@ La respuesta es un resumen por película: `status` (`upserted` o `error`), `tmdb
 - `npx wrangler deploy` con `CLOUDFLARE_API_TOKEN`, y después los tres `wrangler secret put`.
 - Elegir un `INGEST_TOKEN` y lanzar el `curl` de ingest (ajusta `mark_as_suggestion_for`).
 
+## Hogar
+
+- `films_0011_household_rls.sql`: los miembros del hogar leen los estados de los demás (función `films_household_members`, security definer, para no chocar con la RLS de `films_profiles`).
+- `films_0012_household_together.sql`: nombre y foto de cada miembro (`display_name`, `avatar_url`, que el cliente copia de Google), el permiso `household_can_mark` y `films_mark_watched_together` para «la vimos juntos».
+- Sin la 0012 la app sigue funcionando: los demás aparecen como «la otra persona» y no se ofrece «la vimos juntos».
+
 ## PWA y sin conexión
 
 - `public/sw.js` es la plantilla. En el build, `vite.config.ts` (plugin `films-sw-precache`) le mete el id del build y la lista de ficheros a precachear, así que cada despliegue instala un service worker nuevo.

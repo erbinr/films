@@ -31,7 +31,10 @@ export function MoviePage() {
   const video = youtubeId(movie.trailer_url)
   const offers = catalog.offersFor(movie)
   const mixtape = mixtapeFor(movie, catalog.browseMovies, country)
-  const partnerNote = household ? partnerStatusNote(catalog.partnerStatuses.filter((row) => row.movie_id === movie.id)) : null
+  const partnerNote = household ? partnerStatusNote(
+        catalog.partnerStatuses.filter((row) => row.movie_id === movie.id),
+        (userId) => household.members.find((member) => member.userId === userId)?.name ?? null,
+      ) : null
 
   return (
     <div>

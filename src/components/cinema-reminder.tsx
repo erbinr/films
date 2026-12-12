@@ -39,15 +39,15 @@ export function CinemaReminder() {
 
   if (country !== 'PT' || !next) return null
   return (
-    <Link
-      to="/cinema"
-      className="mx-3 mt-4 block rounded-xl border border-border bg-card px-4 py-3 md:mx-10"
-    >
-      <p className="text-xs tracking-[0.2em] text-[var(--gold)] uppercase">Forum Madeira</p>
-      <p className="mt-1 text-sm text-[var(--cream)]">
-        {next.title} · {sessionDayLabel(next.date, lisbonToday())} {next.time}
-      </p>
-    </Link>
+    <section className="px-3 py-10 md:px-10">
+      <h2 className="font-serif text-2xl">Si preferís salir</h2>
+      <Link to="/cinema" className="mt-3 block max-w-xl rounded-xl border border-border bg-card px-4 py-3 hover:border-[var(--accent)]">
+        <p className="text-[var(--cream)]">{next.title}</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Forum Madeira, {sessionDayLabel(next.date, lisbonToday()).toLowerCase()} a las {next.time}. Ver la cartelera
+        </p>
+      </Link>
+    </section>
   )
 }
 
