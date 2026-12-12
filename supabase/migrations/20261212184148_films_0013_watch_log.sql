@@ -45,6 +45,8 @@ create policy films_watch_events_delete on public.films_watch_events
 for delete to authenticated
 using ((select auth.uid()) = user_id);
 
+revoke all on table public.films_watch_events from anon, public;
+
 -- Los default privileges dan permisos a anon sobre la tabla nueva; se le quitan.
 revoke all on table public.films_watch_events from anon, public;
 
