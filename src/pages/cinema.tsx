@@ -1,26 +1,24 @@
-import { HoySwitch } from '@/components/hoy-switch'
 import { useEffect, useState } from 'react'
-import { PlayIcon } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { useCatalog } from '@/catalog/catalog-context'
+import { Cartelera } from '@/components/cartelera'
 import { CinemaWatched } from '@/components/cinema-watched'
-import { GenreChips } from '@/components/genre-chips'
+import { FactsLine, ScoresLine } from '@/components/data-line'
+import { HoyFeature, TrailerCta } from '@/components/hoy-feature'
+import { HoySwitch } from '@/components/hoy-switch'
 import { MovieTitles, primaryTitle } from '@/components/movie-titles'
-import { Poster } from '@/components/poster'
-import { TrailerDialog } from '@/components/trailer-dialog'
-import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/page-state'
-import { countryLabel } from '@/lib/country'
-import { usePrefs } from '@/prefs/prefs-context'
-import { lisbonToday, pickShowDays, sessionDayLabel } from '@/lib/dates'
-import { formatScore, visibleRatings } from '@/lib/format'
+import { Poster } from '@/components/poster'
+import { PosterReveal } from '@/components/poster-reveal'
+import { HoySkeleton } from '@/components/skeletons'
+import { Button } from '@/components/ui/button'
+import { dayChipLabel, lisbonTime, nextSession, roomLine, sessionDays, versionLabel, type CinemaSession } from '@/lib/cinema'
+import { lisbonToday } from '@/lib/dates'
 import type { Movie } from '@/lib/types'
+import { usePrefs } from '@/prefs/prefs-context'
+import { cn } from 'cn'
 
-type Session = {
-  date: string
-  time: string
-  version: string | null
-  format: string | null
-  room: string | null
-}
+type Session = CinemaSession
 
 type CinemaMovie = Pick<
   Movie,
@@ -37,7 +35,7 @@ type CinemaMovie = Pick<
   | 'tmdb_vote_average'
   | 'imdb_rating'
   | 'rt_score'
-> & { tmdb_id?: number | null; country_code?: string | null; country_name?: string | null }
+> & { tmdb_id?: number | null; runtime?: number | null; country_code?: string | null; country_name?: string | null }
 
 type Film = {
   nos_id: string
@@ -65,6 +63,7 @@ export function CinemaPage() {
   const [programme, setProgramme] = useState<Programme | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [params, setParams] = useSearchParams()
 
   useEffect(() => {
     let cancelled = false
@@ -75,13 +74,13 @@ export function CinemaPage() {
         try {
           body = JSON.parse(text) as Programme & { error?: string }
         } catch {
-          throw new Error('El cartel lo sirve el Worker. En local hace falta wrangler, o la web ya desplegada.')
+          throw new Error('La cartelera la sirve el Worker. En local hace falta wrangler, o la web ya desplegada.')
         }
-        if (!response.ok) throw new Error(body.error || 'No se pudo leer el cartel.')
+        if (!response.ok) throw new Error(body.error || 'No se pudo leer la cartelera.')
         if (!cancelled) setProgramme(body)
       })
       .catch((caught: unknown) => {
-        if (!cancelled) setError(caught instanceof Error ? caught.message : 'No se pudo leer el cartel.')
+        if (!cancelled) setError(caught instanceof Error ? caught.message : 'No se pudo leer la cartelera.')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -94,133 +93,174 @@ export function CinemaPage() {
   if (loading) return <CinemaSkeleton />
   if (error) return <PageState title={error} />
   if (!programme) {
-    return <PageState title="Hoy no hay sesiones en el cartel." />
+    return <PageState title="Hoy no hay funciones en la cartelera." />
   }
   if (programme.films.length === 0 && (programme.pending || programme.stale)) {
-    return <PageState title="Armando el cartel de Forum Madeira…" detail="Llega por tandas. En unos minutos aparecen las sesiones." />
+    return <PageState title="Armando la cartelera de Forum Madeira…" detail="Llega por tandas. En unos minutos aparecen las funciones." />
   }
   if (programme.films.length === 0) {
-    return <PageState title="Hoy no hay sesiones en el cartel." />
+    return <PageState title="Hoy no hay funciones en la cartelera." />
   }
 
   const today = lisbonToday()
+  const now = lisbonTime()
+  const films = orderFilms(programme.films, today, now)
+  const current = films.find((film) => film.nos_id === params.get('p')) ?? films[0]
 
   return (
-    <div className="w-full px-3 py-4 md:px-10 md:py-6">
-      <h1 className="sr-only">Cine</h1>
+    <div className="w-full px-3 pt-4 pb-10 md:px-10 md:pt-8">
+      <h1 className="sr-only">Cine: {programme.theater.name}</h1>
       <HoySwitch mode="cine" />
       {country !== 'PT' && (
-        <p className="mt-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-          El cartel de Cinemas NOS Forum Madeira es solo de Portugal. Tu país ahora es {countryName}.
+        <p className="mt-3 rounded-xl bg-card px-4 py-3 text-sm text-muted-foreground">
+          La cartelera de Cinemas NOS Forum Madeira es solo de Portugal. Tu país ahora es {countryName}.
         </p>
       )}
-      <p className="mt-4 max-w-xl text-muted-foreground">
-        {programme.theater.name}, Funchal. Sesiones de hoy y los próximos días.
-        {programme.pending ? ` El cartel se está completando (${programme.pending} pendientes).` : ''}
-      </p>
-      <ul className="mt-5 flex w-full flex-col gap-4">
-        {programme.films.map((film) => (
-          <li key={film.nos_id}>
-            <CinemaCard film={film} today={today} cinemaName={programme.theater.name} />
-          </li>
-        ))}
-      </ul>
+      <Cartelera
+        label={`En cartelera en ${programme.theater.name}`}
+        items={films.map((film) => ({
+          id: film.nos_id,
+          title: primaryTitle(film.movie ?? fallbackTitles(film)),
+          poster: film.movie?.poster_url || film.nos_poster_url,
+          badge: badgeFor(nextSession(film.sessions, today, now), today),
+        }))}
+        selected={current?.nos_id ?? null}
+        onSelect={(id) => setParams({ p: id }, { replace: true })}
+      />
+      {current && <CinemaFeature key={current.nos_id} film={current} today={today} now={now} cinemaName={programme.theater.name} />}
       <p className="mt-10 text-xs text-muted-foreground">
-        Horarios de{' '}
+        {programme.theater.name}, Funchal. Horarios de{' '}
         <a href={programme.theater.source_url} className="underline" target="_blank" rel="noreferrer">
           Cinemas NOS
         </a>
-        {programme.fetched_at ? ` · ${new Date(programme.fetched_at).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
+        {programme.fetched_at ? `, actualizados el ${new Date(programme.fetched_at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23', timeZone: 'Europe/Lisbon' })}` : ''}.
+        {programme.pending ? ` Faltan ${programme.pending} películas por completar.` : ''}
       </p>
     </div>
   )
 }
 
-function CinemaCard({ film, today, cinemaName }: { film: Film; today: string; cinemaName: string }) {
-  const [open, setOpen] = useState(false)
-  const [moreDays, setMoreDays] = useState(false)
+function CinemaFeature({ film, today, now, cinemaName }: { film: Film; today: string; now: string; cinemaName: string }) {
+  const catalog = useCatalog()
   const movie = film.movie
   const titles = movie ?? fallbackTitles(film)
+  const title = primaryTitle(titles)
+  // Si ya está en el catálogo, el póster se comporta igual que en Casa (Para ver, Vista, ficha).
+  const known = movie?.tmdb_id ? (catalog.movies.find((item) => item.tmdb_id === movie.tmdb_id) ?? null) : null
   const poster = movie?.poster_url || film.nos_poster_url
-  const genres = movie?.genres?.length ? movie.genres : splitGenres(film.nos_genre)
   const synopsis = movie?.overview?.trim() || film.nos_synopsis?.trim() || ''
-  const { primary, rest } = pickShowDays(groupSessions(film.sessions), today)
-  const country = countryLabel(movie?.country_code)
-  const meta = [film.year, country].filter(Boolean).join(' · ')
+  const facts = {
+    year: film.year ?? known?.year ?? null,
+    runtime: movie?.runtime ?? known?.runtime ?? null,
+    country_code: movie?.country_code ?? null,
+  }
+  const scores = {
+    imdb_rating: movie?.imdb_rating ?? known?.imdb_rating ?? null,
+    rt_score: movie?.rt_score ?? known?.rt_score ?? null,
+    tmdb_vote_average: movie?.tmdb_vote_average ?? known?.tmdb_vote_average ?? null,
+  }
 
   return (
-    <article className="grid w-full grid-cols-[7rem_minmax(0,1fr)] items-start gap-x-2.5 content-start sm:gap-x-3">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="aspect-[2/3] overflow-hidden rounded-md bg-card">
-          <Poster src={poster} title={primaryTitle(titles)} />
-        </div>
-        <CinemaRating imdb={movie?.imdb_rating ?? null} rt={movie?.rt_score ?? null} tmdb={movie?.tmdb_vote_average ?? null} />
-        {movie?.trailer_url && (
-          <Button type="button" variant="outline" className="h-9 w-full px-1 text-xs" onClick={() => setOpen(true)}>
-            <PlayIcon className="size-3.5 fill-current" />
-            Tráiler
-          </Button>
-        )}
-      </div>
-      <div className="flex h-auto min-w-0 flex-col items-stretch justify-start gap-1.5 self-start">
-        <MovieTitles movie={titles} variant="cinema" />
-        {meta && (
-          <p className="text-xs text-muted-foreground" title={movie?.country_name ?? undefined}>
-            {meta}
-          </p>
-        )}
-        <GenreChips genres={genres} dense />
-        {synopsis && <Synopsis text={synopsis} />}
-        {primary && <DayBlock date={primary[0]} sessions={primary[1]} today={today} />}
-        {moreDays && rest.map(([date, sessions]) => <DayBlock key={date} date={date} sessions={sessions} today={today} />)}
-        {movie?.tmdb_id ? (
-          <div>
-            <CinemaWatched tmdbId={movie.tmdb_id} titles={{ ...titles, poster_url: poster ?? null }} cinemaName={cinemaName} />
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-3">
-          {rest.length > 0 ? (
-            <button type="button" className="min-h-8 text-[11px] text-[var(--accent)] sm:text-xs" onClick={() => setMoreDays((value) => !value)}>
-              {moreDays ? 'Menos días' : `Ver más días (${rest.length})`}
-            </button>
+    <div className="max-w-3xl">
+      <HoyFeature
+        label={title}
+        poster={
+          known ? (
+            <PosterReveal movie={known} eager />
           ) : (
-            <span />
-          )}
-          <a href={film.nos_url} target="_blank" rel="noreferrer" className="ml-auto inline-flex min-h-8 items-center text-[11px] text-[var(--accent)] sm:text-xs">
-            Entradas en NOS
-          </a>
+            <div className="aspect-[2/3] overflow-hidden rounded-[10px] bg-card shadow-[0_14px_30px_rgba(0,0,0,0.4)]">
+              <Poster src={poster} title={title} eager />
+            </div>
+          )
+        }
+      >
+        <MovieTitles movie={titles} variant="cinema" />
+        <FactsLine movie={{ ...facts, ...scores, availability: [] }} />
+        <ScoresLine movie={{ ...facts, ...scores, availability: [] }} />
+      </HoyFeature>
+      <TrailerCta url={movie?.trailer_url} title={title} href={known ? `/pelicula/${known.id}` : null} />
+      {synopsis && <Synopsis text={synopsis} />}
+      <Sessions film={film} today={today} now={now} />
+      {movie?.tmdb_id ? (
+        <div className="mt-3">
+          <CinemaWatched tmdbId={movie.tmdb_id} titles={{ ...titles, poster_url: poster ?? null }} cinemaName={cinemaName} />
         </div>
-      </div>
-      {movie?.trailer_url && (
-        <TrailerDialog url={movie.trailer_url} title={primaryTitle(titles)} open={open} onOpenChange={setOpen} />
-      )}
-    </article>
+      ) : null}
+    </div>
   )
 }
 
-function CinemaRating({ imdb, rt, tmdb }: { imdb: number | null; rt: number | null; tmdb: number | null }) {
-  const ratings = visibleRatings({ imdb_rating: imdb, rt_score: rt, tmdb_vote_average: tmdb })
-  if (ratings.imdb == null && ratings.rt == null && ratings.tmdb == null) {
-    return <p className="text-[11px] leading-tight text-muted-foreground">Sin nota aún</p>
-  }
+// Funciones por día: hora grande, sala y formato, y la versión (VO o doblada). Tocar una abre la compra en NOS.
+function Sessions({ film, today, now }: { film: Film; today: string; now: string }) {
+  const days = sessionDays(film.sessions)
+  const upcoming = days.filter(([date]) => date >= today)
+  const shown = upcoming.length > 0 ? upcoming : days
+  const [day, setDay] = useState(shown[0]?.[0] ?? null)
+  const sessions = shown.find(([date]) => date === day)?.[1] ?? []
+  if (shown.length === 0) return null
   return (
-    <div className="flex flex-col gap-0.5 text-[11px] leading-tight text-[var(--cream)]">
-      {ratings.imdb != null && (
-        <p>
-          <span className="text-[var(--gold)]">IMDb</span> {formatScore(ratings.imdb)}
-        </p>
+    <section aria-label="Funciones" className="mt-5">
+      {shown.length > 1 && (
+        <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-2.5 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+          {shown.map(([date]) => (
+            <button
+              key={date}
+              type="button"
+              aria-pressed={date === day}
+              onClick={() => setDay(date)}
+              className={cn(
+                'h-8 shrink-0 rounded-full px-3 text-[13px] transition-colors',
+                date === day ? 'bg-[var(--pantalla)] font-medium text-[var(--sala)]' : 'bg-[var(--butaca)] text-muted-foreground',
+              )}
+            >
+              {dayChipLabel(date, today)}
+            </button>
+          ))}
+        </div>
       )}
-      {ratings.rt != null && (
-        <p>
-          <span className="text-[#f07167]">RT</span> {ratings.rt}%
-        </p>
-      )}
-      {ratings.tmdb != null && (
-        <p className="text-muted-foreground">
-          TMDB {formatScore(ratings.tmdb)}
-        </p>
-      )}
-    </div>
+      {shown.length === 1 && <p className="pb-1 text-xs text-muted-foreground">{dayChipLabel(shown[0][0], today)}</p>}
+      <ul>
+        {sessions.map((session) => {
+          const version = versionLabel(session.version)
+          const past = session.date === today && session.time < now
+          const room = roomLine(session)
+          return (
+            <li key={`${session.date}-${session.time}-${session.version}-${session.format}-${session.room}`}>
+              <a
+                href={film.nos_url}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={[session.time, room, version?.text, past ? 'ya empezó' : null].filter(Boolean).join(', ')}
+                className={cn(
+                  'grid min-h-12 grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-[var(--butaca)] py-2',
+                  past && 'opacity-45',
+                )}
+              >
+                <span className="text-[17px] font-semibold tabular-nums">{session.time}</span>
+                <span className="truncate text-xs text-muted-foreground">{room}</span>
+                {version ? (
+                  <span
+                    className={cn(
+                      'rounded-[5px] px-1.5 py-0.5 text-[11px] font-semibold',
+                      version.original ? 'bg-[#3a2f20] text-[var(--accent)]' : 'bg-[var(--palco)] text-[var(--pantalla)]',
+                    )}
+                  >
+                    {version.text}
+                  </span>
+                ) : (
+                  <span />
+                )}
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+      <Button asChild variant="secondary" className="mt-3 h-11 w-full md:w-auto md:px-6">
+        <a href={film.nos_url} target="_blank" rel="noreferrer">
+          Comprar entradas en NOS
+        </a>
+      </Button>
+    </section>
   )
 }
 
@@ -232,42 +272,25 @@ function Synopsis({ text }: { text: string }) {
       lang="es"
       aria-expanded={expanded}
       onClick={() => setExpanded((value) => !value)}
-      className={
-        expanded
-          ? 'block h-auto min-h-0 w-full border-0 bg-transparent p-0 text-left text-justify text-xs leading-snug hyphens-auto text-[var(--cream)]/90'
-          : 'line-clamp-3 block max-h-[calc(1.375*0.75rem*3)] min-h-0 w-full overflow-hidden border-0 bg-transparent p-0 text-left text-justify text-xs leading-snug hyphens-auto text-[var(--cream)]/90'
-      }
+      className={cn('mt-3 block w-full text-left text-sm leading-snug text-pretty text-[var(--pantalla)]/85', !expanded && 'line-clamp-3')}
     >
       {text}
     </button>
   )
 }
 
-function splitGenres(value: string | null): string[] {
-  if (!value) return []
-  return value
-    .split(/[,/·]/)
-    .map((genre) => genre.trim())
-    .filter(Boolean)
+// Primero lo que tiene función más pronto; lo que ya no tiene funciones va al final.
+function orderFilms(films: Film[], today: string, now: string): Film[] {
+  const key = (film: Film) => {
+    const next = nextSession(film.sessions, today, now)
+    return next ? `${next.date}${next.time}` : '9999'
+  }
+  return [...films].sort((a, b) => key(a).localeCompare(key(b)))
 }
 
-function DayBlock({ date, sessions, today }: { date: string; sessions: Session[]; today: string }) {
-  return (
-    <div>
-      <p className="text-xs text-muted-foreground">{sessionDayLabel(date, today)}</p>
-      <ul className="mt-1 flex flex-wrap gap-1">
-        {sessions.map((session) => (
-          <li
-            key={`${session.date}-${session.time}-${session.version}-${session.format}-${session.room}`}
-            className="rounded-lg border border-white/15 px-2 py-1 text-xs tabular-nums"
-          >
-            {session.time}
-            <span className="ml-1 text-[10px] text-muted-foreground">{[session.version, session.format].filter(Boolean).join(' ')}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
+function badgeFor(session: Session | null, today: string): string | null {
+  if (!session) return null
+  return session.date === today ? session.time : dayChipLabel(session.date, today)
 }
 
 function fallbackTitles(film: Film): Pick<Movie, 'title' | 'original_title' | 'original_language' | 'title_es' | 'title_pt' | 'title_en'> {
@@ -284,28 +307,6 @@ function fallbackTitles(film: Film): Pick<Movie, 'title' | 'original_title' | 'o
   }
 }
 
-function groupSessions(sessions: Session[]): Array<[string, Session[]]> {
-  const groups = new Map<string, Session[]>()
-  for (const session of sessions) {
-    const list = groups.get(session.date) ?? []
-    list.push(session)
-    groups.set(session.date, list)
-  }
-  return [...groups.entries()]
-}
-
-
 function CinemaSkeleton() {
-  return (
-    <div className="w-full px-3 py-4 md:px-10 md:py-6" aria-busy="true" aria-live="polite">
-      <h1 className="sr-only">Cine</h1>
-      <HoySwitch mode="cine" />
-      <p className="mt-4 text-muted-foreground">Mirando el cartel de Forum Madeira…</p>
-      <ul className="mt-5 flex w-full flex-col gap-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <li key={index} className="h-40 animate-pulse rounded-xl bg-card" />
-        ))}
-      </ul>
-    </div>
-  )
+  return <HoySkeleton label="Mirando la cartelera de Forum Madeira" />
 }

@@ -35,6 +35,7 @@ export type StoredMovie = {
   title_pt: string | null
   title_en: string | null
   year: number | null
+  runtime?: number | null
   genres: string[]
   poster_url: string | null
   trailer_url: string | null

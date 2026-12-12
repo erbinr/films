@@ -157,6 +157,7 @@ async function enrichListing(token: string, listing: NosListing, budget: Budget)
     title_pt: translationTitle(translations, 'pt', ['PT', 'BR']),
     title_en: translationTitle(translations, 'en', ['US', 'GB']),
     year: releaseYear(details.release_date),
+    runtime: runtimeOf(details.runtime),
     genres: (details.genres ?? []).map((genre) => genre.name).filter((name): name is string => Boolean(name)),
     poster_url: imageUrl(details.poster_path, 'w780'),
     trailer_url: pickEnglishTrailer(videos?.results ?? []),
@@ -187,6 +188,7 @@ type Details = {
   original_title?: string
   original_language?: string
   release_date?: string
+  runtime?: number | null
   poster_path?: string | null
   vote_average?: number
   genres?: { name?: string }[]
@@ -218,7 +220,7 @@ function ratingsFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, num
     const hit = catalog.rows.get(movie.tmdb_id)
     let current = movie
     let imdb = imdbId(movie.imdb_id) ?? imdbId(hit?.imdb_id)
-    if (!imdb || !current.country_code) {
+    if (!imdb || !current.country_code || current.runtime === undefined) {
       const details = (await tmdbOnce(
         env.TMDB_READ_TOKEN,
         `/movie/${movie.tmdb_id}?language=es-ES&append_to_response=external_ids`,
@@ -230,6 +232,7 @@ function ratingsFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, num
           const country = pickCountry(details)
           current = { ...current, country_code: country.code, country_name: country.name }
         }
+        if (current.runtime === undefined) current = { ...current, runtime: runtimeOf(details.runtime) }
       }
     }
     const catalogScores = Boolean(hit && (hit.imdb_rating != null || hit.rt_score != null))
@@ -553,6 +556,7 @@ function normalizeMovie(movie: StoredMovie): StoredMovie {
     imdb_id: imdbId(movie.imdb_id),
     imdb_rating: scoreOrNull(movie.imdb_rating),
     rt_score: scoreOrNull(movie.rt_score),
+    runtime: movie.runtime === undefined ? undefined : runtimeOf(movie.runtime),
     country_code: typeof movie.country_code === 'string' && /^[A-Z]{2}$/.test(movie.country_code) ? movie.country_code : null,
     country_name: typeof movie.country_name === 'string' && movie.country_name.trim() ? movie.country_name : null,
     ratings_source: source === 'catalog' || source === 'omdb' || source === 'imdb' || source === 'skipped' ? source : null,
@@ -562,6 +566,11 @@ function normalizeMovie(movie: StoredMovie): StoredMovie {
     synopsis_source: synopsisSource(movie.synopsis_source),
     genres: Array.isArray(movie.genres) ? movie.genres.filter((genre) => typeof genre === 'string' && genre.trim() !== '') : [],
   }
+}
+
+// Minutos de TMDB; 0 o valores raros cuentan como desconocido.
+function runtimeOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value < 1000 ? value : null
 }
 
 function synopsisSource(value: unknown): StoredMovie['synopsis_source'] {
