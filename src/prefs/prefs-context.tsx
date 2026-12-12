@@ -28,6 +28,16 @@ export const DEFAULT_NOTIFY: NotifyPrefs = {
 export type HouseholdState = {
   id: string
   joinCode: string | null
+  /** Miembros con nombre y foto (requiere films_0012). Vacío si la base aún no lo tiene. */
+  members: HouseholdMember[]
+}
+
+export type HouseholdMember = {
+  userId: string
+  name: string | null
+  avatarUrl: string | null
+  /** Deja que otro miembro marque vistas por esta persona. */
+  canMark: boolean
 }
 
 export type RegionStatus = {
@@ -55,6 +65,7 @@ type PrefsValue = {
   createHousehold: () => Promise<void>
   joinHousehold: (code: string) => Promise<void>
   leaveHousehold: () => Promise<void>
+  setHouseholdCanMark: (value: boolean) => Promise<void>
   refreshRegion: () => Promise<void>
 }
 
@@ -116,12 +127,12 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
         if (!active || !data) return
         applyProfile(data as ProfileRow, setCountryState, setPrefsState, setNotifyState)
         if (data.household_id) {
-          const { data: house } = await supabase
-            .from('films_households')
-            .select('id, join_code')
-            .eq('id', data.household_id)
-            .maybeSingle()
-          if (active && house) setHousehold({ id: house.id, joinCode: house.join_code })
+          const [{ data: house }, loaded] = await Promise.all([
+            supabase.from('films_households').select('id, join_code').eq('id', data.household_id).maybeSingle(),
+            loadMembers(data.household_id),
+          ])
+          const members = await syncIdentity(loaded, user.id, user.name, user.avatarUrl)
+          if (active && house) setHousehold({ id: house.id, joinCode: house.join_code, members })
         } else if (active) setHousehold(null)
       })
     return () => {
@@ -248,7 +259,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     }
     const row = data as { household_id?: string; join_code?: string }
     if (row.household_id && row.join_code) {
-      setHousehold({ id: row.household_id, joinCode: row.join_code })
+      setHousehold({ id: row.household_id, joinCode: row.join_code, members: await loadMembers(row.household_id) })
       toast('Hogar creado. Comparte el código.')
     }
   }, [user])
@@ -263,7 +274,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       }
       const row = data as { household_id?: string; join_code?: string }
       if (row.household_id) {
-        setHousehold({ id: row.household_id, joinCode: row.join_code ?? code })
+        setHousehold({ id: row.household_id, joinCode: row.join_code ?? code, members: await loadMembers(row.household_id) })
         toast('Te has unido al hogar.')
       }
     },
@@ -280,6 +291,25 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     setHousehold(null)
     toast('Has salido del hogar.')
   }, [user])
+
+  const setHouseholdCanMark = useCallback(
+    async (value: boolean) => {
+      if (!user || user.demo) return
+      const previous = household
+      setHousehold((current) =>
+        current
+          ? { ...current, members: current.members.map((member) => (member.userId === user.id ? { ...member, canMark: value } : member)) }
+          : current,
+      )
+      try {
+        await persistProfile({ household_can_mark: value })
+      } catch {
+        setHousehold(previous)
+        toast.error('No se pudo guardar')
+      }
+    },
+    [household, persistProfile, user],
+  )
 
   const value = useMemo<PrefsValue>(
     () => ({
@@ -299,6 +329,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       createHousehold,
       joinHousehold,
       leaveHousehold,
+      setHouseholdCanMark,
       refreshRegion,
     }),
     [
@@ -315,6 +346,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       setCountry,
       setNotify,
       setPrefs,
+      setHouseholdCanMark,
       suggestedCountry,
       useMyLocation,
       useSuggestedCountry,
@@ -429,4 +461,30 @@ async function countryFromGeolocation(): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+// Nombre y foto de cada miembro del hogar. Antes de la migración films_0012 la consulta falla: sin nombres.
+async function loadMembers(householdId: string): Promise<HouseholdMember[]> {
+  const { data, error } = await supabase
+    .from('films_profiles')
+    .select('user_id, display_name, avatar_url, household_can_mark')
+    .eq('household_id', householdId)
+  if (error || !data) return []
+  return data.map((row) => ({
+    userId: row.user_id as string,
+    name: (row.display_name as string | null) ?? null,
+    avatarUrl: (row.avatar_url as string | null) ?? null,
+    canMark: row.household_can_mark !== false,
+  }))
+}
+
+// Guarda el nombre (de pila) y la foto de Google en el perfil si han cambiado, para que el resto del hogar los vea.
+async function syncIdentity(members: HouseholdMember[], userId: string, name: string, avatarUrl: string | null): Promise<HouseholdMember[]> {
+  const self = members.find((member) => member.userId === userId)
+  if (!self) return members
+  const firstName = name.trim().split(/\s+/)[0] || null
+  if (self.name === firstName && self.avatarUrl === avatarUrl) return members
+  const { error } = await supabase.from('films_profiles').update({ display_name: firstName, avatar_url: avatarUrl }).eq('user_id', userId)
+  if (error) return members
+  return members.map((member) => (member.userId === userId ? { ...member, name: firstName, avatarUrl } : member))
 }

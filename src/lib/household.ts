@@ -79,27 +79,52 @@ export function writeWatchlistMode(storage: Pick<Storage, 'setItem'> | null, mod
 
 export const WATCHLIST_MODE_KEY = 'films.watchlist.mode'
 
-// Quién la quiere ver y si alguien ya la vio. El resto de miembros aparece como «la otra persona»,
-// igual que en Recuento, hasta que los perfiles tengan nombre.
-export function householdNote(entry: HouseholdWatchlistEntry | undefined, meId: string): string | null {
+// Nombre con el que se nombra a otro miembro. Sin nombre guardado (o sin migración films_0012): «la otra persona».
+export type NameOf = (userId: string) => string | null
+
+const OTHER = 'la otra persona'
+
+function othersLabel(ids: string[], nameOf: NameOf): string {
+  const names = ids.map((id) => nameOf(id) ?? OTHER)
+  const unique = [...new Set(names)]
+  if (unique.length <= 1) return unique[0] ?? OTHER
+  return `${unique.slice(0, -1).join(', ')} y ${unique.at(-1)}`
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+// Quién la quiere ver y si alguien ya la vio.
+export function householdNote(entry: HouseholdWatchlistEntry | undefined, meId: string, nameOf: NameOf = () => null): string | null {
   if (!entry) return null
   const mine = entry.wantedBy.includes(meId)
-  const others = entry.wantedBy.filter((id) => id !== meId).length
-  const wanted = mine && others > 0 ? 'La queréis ver los dos' : mine ? 'La quieres ver tú' : 'La quiere ver la otra persona'
+  const others = entry.wantedBy.filter((id) => id !== meId)
+  const wanted =
+    mine && others.length > 0
+      ? others.length === 1 && nameOf(others[0]) == null
+        ? 'La queréis ver los dos'
+        : `La queréis ver tú y ${othersLabel(others, nameOf)}`
+      : mine
+        ? 'La quieres ver tú'
+        : `La quiere ver ${othersLabel(others, nameOf)}`
   const notes = [wanted]
   if (entry.watchedBy.includes(meId)) notes.push('tú ya la viste')
-  else if (entry.watchedBy.length > 0) notes.push('la otra persona ya la vio')
+  else if (entry.watchedBy.length > 0) notes.push(`${othersLabel(entry.watchedBy, nameOf)} ya la vio`)
   if (entry.notInterestedBy.includes(meId)) notes.push('la marcaste como «No me interesa»')
   return notes.join(', ')
 }
 
 // Qué ha hecho con esta película el resto del hogar, para la ficha.
-export function partnerStatusNote(rows: UserStatus[]): string | null {
+export function partnerStatusNote(rows: UserStatus[], nameOf: NameOf = () => null): string | null {
   const watched = rows.find((row) => row.status === 'watched')
   if (watched) {
-    return watched.rating != null ? `La otra persona la vio y le puso un ${watched.rating}.` : 'La otra persona ya la vio.'
+    const who = capitalize(nameOf(watched.user_id) ?? OTHER)
+    return watched.rating != null ? `${who} la vio y le puso un ${watched.rating}.` : `${who} ya la vio.`
   }
-  if (rows.some((row) => row.status === 'watchlist')) return 'La otra persona la tiene en Para ver.'
-  if (rows.some((row) => row.status === 'not_interested')) return 'A la otra persona no le interesa.'
+  const wanted = rows.find((row) => row.status === 'watchlist')
+  if (wanted) return `${capitalize(nameOf(wanted.user_id) ?? OTHER)} la tiene en Para ver.`
+  const skipped = rows.find((row) => row.status === 'not_interested')
+  if (skipped) return `A ${nameOf(skipped.user_id) ?? OTHER} no le interesa.`
   return null
 }
