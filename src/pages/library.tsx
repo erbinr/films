@@ -47,6 +47,7 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
   const rows = catalog.statuses
     .filter((row) => row.status === status)
     .sort((a, b) => (b.watched_at ?? b.created_at).localeCompare(a.watched_at ?? a.created_at))
+  const nameOf = (id: string) => household?.members.find((member) => member.userId === id)?.name ?? null
   const entryByMovie = new Map(householdEntries.map((entry) => [entry.movieId, entry]))
   const movieIds = ours ? householdEntries.map((entry) => entry.movieId) : rows.map((row) => row.movie_id)
   const movies = movieIds.map((movieId) => catalog.movieFor(movieId)).filter((movie) => movie != null)
@@ -105,7 +106,7 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
                   movie={movie}
                   reason={
                     [
-                      ours ? householdNote(entryByMovie.get(movie.id), user.id) : null,
+                      ours ? householdNote(entryByMovie.get(movie.id), user.id, nameOf) : null,
                       !available && status === 'watchlist' ? `No está ahora mismo en ${countryName}` : null,
                     ]
                       .filter(Boolean)

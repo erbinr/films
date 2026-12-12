@@ -15,6 +15,7 @@ export function SettingsPage() {
   const { id, setAccent } = useAccent()
   const { user, signOut, exitDemo } = useAuth()
   const prefs = usePrefs()
+  const selfMember = prefs.household?.members.find((member) => member.userId === user?.id) ?? null
   const navigate = useNavigate()
   const [joinCode, setJoinCode] = useState('')
   const [pushOn, setPushOn] = useState<boolean | null>(null)
@@ -152,13 +153,29 @@ export function SettingsPage() {
         <section className="max-w-xl space-y-3">
           <h2 className="font-serif text-2xl">Hogar</h2>
           <p className="text-sm text-muted-foreground">
-            Comparte un código para ver las listas del otro y usar «Para los dos» y el recuento en pareja.
+            Comparte un código para ver las listas del otro, juntar lo que queréis ver y marcar a la vez lo que veis juntos.
           </p>
           {prefs.household ? (
             <div className="space-y-2">
               <p className="text-sm">
                 Código: <span className="font-mono text-lg text-[var(--accent)]">{prefs.household.joinCode}</span>
               </p>
+              {prefs.household.members.length > 1 && (
+                <p className="text-sm text-muted-foreground">
+                  En el hogar: {prefs.household.members.map((member) => member.name ?? 'sin nombre').join(', ')}
+                </p>
+              )}
+              {selfMember && (
+                <label className="flex min-h-11 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-[var(--accent)]"
+                    checked={selfMember.canMark}
+                    onChange={(event) => void prefs.setHouseholdCanMark(event.target.checked)}
+                  />
+                  Dejar que el hogar marque como vistas las películas que vemos juntos
+                </label>
+              )}
               <Button type="button" variant="outline" className="h-11" onClick={() => void prefs.leaveHousehold()}>
                 Salir del hogar
               </Button>

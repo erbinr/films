@@ -40,6 +40,8 @@ export type FilmsRepository = {
   deleteList(userId: string, listId: string): Promise<void>
   addItem(listId: string, movieId: string, position: number): Promise<ListItem>
   removeItem(listId: string, movieId: string): Promise<void>
+  /** «La vimos juntos»: marca la película como vista para esos miembros del hogar. Devuelve a quién se marcó. */
+  markWatchedTogether(movieId: string, watchedAt: string, memberIds: string[]): Promise<string[]>
 }
 
 // Columnas que pinta el cliente. `watch_providers` (caché de TMDB para todas las regiones) se queda fuera:
@@ -218,6 +220,16 @@ export const supabaseRepository: FilmsRepository = {
     const { error } = await supabase.from('films_list_items').delete().eq('list_id', listId).eq('movie_id', movieId)
     if (error) throw explain(error)
   },
+  async markWatchedTogether(movieId, watchedAt, memberIds) {
+    if (memberIds.length === 0) return []
+    const { data, error } = await supabase.rpc('films_mark_watched_together', {
+      p_movie: movieId,
+      p_watched_at: watchedAt,
+      p_members: memberIds,
+    })
+    if (error) throw explain(error)
+    return ((data ?? []) as unknown[]).map((row) => (typeof row === 'string' ? row : String((row as Record<string, unknown>).films_mark_watched_together ?? '')))
+  },
 }
 
 export const demoRepository: FilmsRepository = {
@@ -294,6 +306,9 @@ export const demoRepository: FilmsRepository = {
     state.items = [...state.items, item]
     writeDemo(state)
     return item
+  },
+  async markWatchedTogether() {
+    return []
   },
   async removeItem(listId, movieId) {
     const state = readDemo()

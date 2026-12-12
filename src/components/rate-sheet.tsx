@@ -12,18 +12,25 @@ export function RateSheet({
   alreadyWatched,
   onSave,
   onClear,
+  together = null,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   movie: Pick<Movie, 'title' | 'original_title' | 'original_language' | 'title_es' | 'title_pt' | 'title_en' | 'poster_url'> | null
   initial: number
   alreadyWatched: boolean
-  onSave: (rating: number) => void
+  onSave: (rating: number, together: string[]) => void
   onClear: () => void
+  /** Miembros del hogar que se pueden marcar a la vez («la vimos juntos»), con el texto para la casilla. */
+  together?: { ids: string[]; label: string } | null
 }) {
   const [value, setValue] = useState(initial)
+  const [withHousehold, setWithHousehold] = useState(true)
   useEffect(() => {
-    if (open) setValue(clampRating(initial))
+    if (open) {
+      setValue(clampRating(initial))
+      setWithHousehold(true)
+    }
   }, [open, initial])
 
   const tone = (value - 1) / 9
@@ -82,7 +89,18 @@ export function RateSheet({
             />
           </label>
         </div>
-        <Button type="button" className="h-12" onClick={() => onSave(value)}>
+        {together && together.ids.length > 0 && (
+          <label className="flex min-h-11 items-center gap-3 text-sm text-[var(--cream)]">
+            <input
+              type="checkbox"
+              className="size-5 accent-[var(--accent)]"
+              checked={withHousehold}
+              onChange={(event) => setWithHousehold(event.target.checked)}
+            />
+            {together.label}
+          </label>
+        )}
+        <Button type="button" className="h-12" onClick={() => onSave(value, together && withHousehold ? together.ids : [])}>
           Guardar nota
         </Button>
         {alreadyWatched && (
