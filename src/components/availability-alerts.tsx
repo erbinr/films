@@ -18,15 +18,9 @@ export function AvailabilityAlerts() {
 
   useEffect(() => {
     let active = true
-    void supabase
-      .from('films_availability_changes')
-      .select('id, movie_id, country, provider, type, change, detected_at')
-      .eq('country', country)
-      .order('detected_at', { ascending: false })
-      .limit(40)
-      .then(({ data }) => {
-        if (active && data) setChanges(data as AvailabilityChange[])
-      })
+    void loadChanges(country).then((data) => {
+      if (active) setChanges(data)
+    })
     return () => {
       active = false
     }
@@ -38,7 +32,7 @@ export function AvailabilityAlerts() {
   )
   const items = changes
     .map((change) => {
-      const movie = catalog.movies.find((item) => item.id === change.movie_id)
+      const movie = catalog.movieFor(change.movie_id)
       if (!movie) return null
       const onList = watchlist.has(change.movie_id)
       return { change, movie, onList }
@@ -86,4 +80,30 @@ export function AvailabilityAlerts() {
       )}
     </div>
   )
+}
+
+// La campana se pinta dos veces (barra lateral en escritorio, cabecera en móvil). Una sola petición por país
+// y como mucho cada 10 minutos.
+const CHANGES_TTL_MS = 10 * 60 * 1000
+const changesCache = new Map<string, { at: number; promise: Promise<AvailabilityChange[]> }>()
+
+function loadChanges(country: string): Promise<AvailabilityChange[]> {
+  const cached = changesCache.get(country)
+  if (cached && Date.now() - cached.at < CHANGES_TTL_MS) return cached.promise
+  const promise = Promise.resolve(
+    supabase
+      .from('films_availability_changes')
+      .select('id, movie_id, country, provider, type, change, detected_at')
+      .eq('country', country)
+      .order('detected_at', { ascending: false })
+      .limit(40),
+  ).then(({ data, error }) => {
+    if (error) {
+      changesCache.delete(country)
+      return []
+    }
+    return (data ?? []) as AvailabilityChange[]
+  })
+  changesCache.set(country, { at: Date.now(), promise })
+  return promise
 }

@@ -24,7 +24,7 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
   const [rateOpen, setRateOpen] = useState(false)
   const [needLogin, setNeedLogin] = useState(false)
   const [name, setName] = useState('')
-  const movie = catalog.movies.find((item) => item.id === movieId) ?? null
+  const movie = catalog.movieFor(movieId) ?? null
 
   function requireUser(action: () => void) {
     if (!user) {

@@ -6,7 +6,7 @@ import { usePrefs } from '@/prefs/prefs-context'
 import { MovieCard } from '@/components/movie-card'
 import { ExternalSearch } from '@/components/external-search'
 import { SorteoDialog } from '@/components/sorteo-dialog'
-import { PageState } from '@/pages/home'
+import { PageState } from '@/components/page-state'
 import { filterMovies, isSortKey, moviesOnShelf } from '@/lib/catalog'
 import { providerLabel } from '@/lib/providers'
 import type { CatalogFilters, Shelf, SortKey } from '@/lib/types'
@@ -116,7 +116,7 @@ export function CatalogPage() {
         <input
           value={filters.q}
           onChange={(event) => update({ q: event.target.value })}
-          placeholder="Buscar título, director…"
+          placeholder="Buscar título, director, actor…"
           className="h-12 w-full rounded-xl border border-border bg-card px-4 text-base outline-none focus:border-[var(--gold)]"
           aria-label="Buscar"
         />
@@ -154,6 +154,12 @@ export function CatalogPage() {
             <option value="80">80+</option>
             <option value="90">90+</option>
             <option value="95">95+</option>
+          </FilterSelect>
+          <FilterSelect label="Duración" value={filters.maxRuntime?.toString() ?? ''} onChange={(value) => update({ dura: value })}>
+            <option value="">Cualquiera</option>
+            <option value="100">Hasta 1 h 40</option>
+            <option value="120">Hasta 2 h</option>
+            <option value="150">Hasta 2 h 30</option>
           </FilterSelect>
           <FilterSelect label="Orden" value={filters.sort} onChange={(value) => update({ orden: value })}>
             {sorts.map((sort) => (
@@ -243,6 +249,7 @@ function readFilters(params: URLSearchParams): CatalogFilters {
     genre: params.get('genre') ?? '',
     minImdb: numberParam(params.get('imdb')),
     minRt: numberParam(params.get('rt')),
+    maxRuntime: numberParam(params.get('dura')),
     type: type === 'subscription' || type === 'rent' || type === 'buy' ? type : '',
     sort: isSortKey(sort) ? sort : (readStoredSort() ?? 'added'),
   }

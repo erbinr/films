@@ -1,21 +1,35 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/auth-context'
 import { usePrefs } from '@/prefs/prefs-context'
 import { demoRepository, supabaseRepository, type FilmsRepository } from '@/data/repository'
 import { pickSuggestionDate, suggestionsForDate } from '@/lib/catalog'
 import { todayInLisbon } from '@/lib/format'
+import { readQueue, readSnapshot, writeQueue, writeSnapshot } from '@/lib/offline-store'
 import { availabilityInCountry, isAvailableInCountry, passesHousePrefs } from '@/lib/prefs'
+import {
+  enqueueStatus,
+  isNetworkFailure,
+  localStatusRow,
+  overlayPending,
+  pendingFor,
+  type DesiredStatus,
+} from '@/lib/status-queue'
 import type { CatalogSnapshot, FilmList, MovieDetails, Suggestion, UserStatus, WatchStatus } from '@/lib/types'
 
 type CatalogValue = CatalogSnapshot & {
   loading: boolean
   error: string | null
   detail: string | null
+  /** Fecha de los datos que se enseñan cuando no se ha podido refrescar (o mientras se refresca al arrancar). */
+  staleSince: string | null
+  /** Cambios hechos sin conexión que aún no se han enviado. */
+  pendingCount: number
   suggestionDate: string | null
   todaySuggestions: Suggestion[]
   browseMovies: MovieDetails[]
   offersFor: (movie: MovieDetails) => MovieDetails['availability']
+  movieFor: (movieId: string) => MovieDetails | undefined
   refresh: () => Promise<void>
   statusFor: (movieId: string) => UserStatus | undefined
   setStatus: (movieId: string, status: WatchStatus | null) => Promise<void>
@@ -30,81 +44,230 @@ type CatalogValue = CatalogSnapshot & {
 
 const CatalogContext = createContext<CatalogValue | null>(null)
 
+const REFRESH_AFTER_MS = 10 * 60 * 1000
+
+const EMPTY_SNAPSHOT: CatalogSnapshot = {
+  movies: [],
+  suggestions: [],
+  statuses: [],
+  partnerStatuses: [],
+  lists: [],
+  items: [],
+}
+
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth()
   const { country, prefs } = usePrefs()
-  const repo: FilmsRepository = user?.demo ? demoRepository : supabaseRepository
-  const [snapshot, setSnapshot] = useState<CatalogSnapshot>({
-    movies: [],
-    suggestions: [],
-    statuses: [],
-    partnerStatuses: [],
-    lists: [],
-    items: [],
-  })
+  const userId = user?.id ?? null
+  const demo = user?.demo ?? false
+  const repo: FilmsRepository = demo ? demoRepository : supabaseRepository
+  const [snapshot, setSnapshot] = useState<CatalogSnapshot>(EMPTY_SNAPSHOT)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [detail, setDetail] = useState<string | null>(null)
+  const [staleSince, setStaleSince] = useState<string | null>(null)
+  const [pendingCount, setPendingCount] = useState(0)
+  const lastLoadedAt = useRef(0)
+  const hasData = useRef(false)
+  const inFlight = useRef<{ key: string; run: Promise<void> } | null>(null)
+  const sessionKey = `${userId ?? 'anon'}:${demo ? 'demo' : 'live'}`
+  const currentKey = useRef(sessionKey)
+  useEffect(() => {
+    currentKey.current = sessionKey
+  }, [sessionKey])
+  const flushing = useRef<Promise<void> | null>(null)
+
+  // Envía lo que se marcó sin conexión. Una intención por película; si algo falla por red, se queda en la cola.
+  const flushQueue = useCallback(async () => {
+    if (demo || !userId) return
+    if (flushing.current) return flushing.current
+    const run = (async () => {
+      const queue = await readQueue()
+      const mine = pendingFor(queue, userId)
+      if (mine.length === 0) {
+        setPendingCount(0)
+        return
+      }
+      let remaining = queue
+      for (const op of mine) {
+        try {
+          if (op.desired == null) await repo.clearStatus(userId, op.movieId)
+          else await repo.saveStatus({ userId, movieId: op.movieId, ...op.desired })
+          remaining = remaining.filter((item) => item !== op)
+        } catch (caught) {
+          if (isNetworkFailure(caught)) break
+          // Rechazado por el servidor (por ejemplo, la película ya no existe): se descarta.
+          remaining = remaining.filter((item) => item !== op)
+        }
+      }
+      await writeQueue(remaining)
+      setPendingCount(pendingFor(remaining, userId).length)
+    })()
+    flushing.current = run
+    try {
+      await run
+    } finally {
+      flushing.current = null
+    }
+  }, [demo, repo, userId])
 
   const refresh = useCallback(async () => {
     if (!ready) return
-    setLoading(true)
+    if (inFlight.current?.key === sessionKey) return inFlight.current.run
+    const run = (async () => {
+      setLoading(true)
+      try {
+        await flushQueue()
+        const loaded = await repo.load(userId)
+        // La sesión cambió mientras se cargaba (entrar, salir, demo): este resultado ya no vale.
+        if (currentKey.current !== sessionKey) return
+        const queue = demo || !userId ? [] : await readQueue()
+        const next = userId ? { ...loaded, statuses: overlayPending(loaded.statuses, queue, userId) } : loaded
+        setSnapshot(next)
+        hasData.current = next.movies.length > 0
+        lastLoadedAt.current = Date.now()
+        setError(null)
+        setDetail(null)
+        setStaleSince(null)
+        if (!demo) void writeSnapshot(userId, loaded)
+      } catch (caught) {
+        if (currentKey.current !== sessionKey) return
+        if (hasData.current) {
+          // Hay datos guardados: se siguen enseñando y se avisa de que pueden no estar al día.
+          setStaleSince((current) => current ?? new Date().toISOString())
+          return
+        }
+        const message = caught instanceof Error ? caught.message : 'No se pudo cargar el catálogo.'
+        const extra = caught instanceof Error && 'detail' in caught ? String((caught as { detail?: string }).detail ?? '') : ''
+        setError(message)
+        setDetail(extra || null)
+      } finally {
+        setLoading(false)
+      }
+    })()
+    inFlight.current = { key: sessionKey, run }
     try {
-      const next = await repo.load(user?.id ?? null)
-      setSnapshot(next)
-      setError(null)
-      setDetail(null)
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'No se pudo cargar el catálogo.'
-      const extra = caught instanceof Error && 'detail' in caught ? String((caught as { detail?: string }).detail ?? '') : ''
-      setError(message)
-      setDetail(extra || null)
+      await run
     } finally {
-      setLoading(false)
+      if (inFlight.current?.run === run) inFlight.current = null
     }
-  }, [ready, repo, user])
+  }, [demo, flushQueue, ready, repo, sessionKey, userId])
 
+  // Arranque: primero lo guardado en el dispositivo (si lo hay), luego la red por detrás.
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    if (!ready) return
+    // El proveedor se monta de nuevo al cambiar de cuenta (key en App.tsx), así que aquí no hay datos de otra sesión.
+    let active = true
+    void (async () => {
+      if (!demo) {
+        const [saved, queue] = await Promise.all([readSnapshot(userId), userId ? readQueue() : Promise.resolve([])])
+        if (!active) return
+        if (saved && saved.snapshot.movies.length > 0) {
+          const statuses = userId ? overlayPending(saved.snapshot.statuses, queue, userId) : saved.snapshot.statuses
+          setSnapshot({ ...saved.snapshot, statuses })
+          hasData.current = true
+          setStaleSince(saved.savedAt)
+          setLoading(false)
+        }
+        if (userId) setPendingCount(pendingFor(queue, userId).length)
+      }
+      if (active) await refresh()
+    })()
+    return () => {
+      active = false
+    }
+  }, [demo, ready, refresh, userId])
 
+  // Volver a la pestaña no descarga todo otra vez: solo si han pasado más de 10 minutos.
   useEffect(() => {
-    const onFocus = () => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      if (Date.now() - lastLoadedAt.current < REFRESH_AFTER_MS) return
       void refresh()
     }
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [refresh])
+    const onOnline = () => {
+      void flushQueue().then(() => refresh())
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [flushQueue, refresh])
 
-  const statusFor = useCallback(
-    (movieId: string) => snapshot.statuses.find((row) => row.movie_id === movieId),
+  const movieById = useMemo(() => new Map(snapshot.movies.map((movie) => [movie.id, movie])), [snapshot.movies])
+  const statusByMovie = useMemo(
+    () => new Map(snapshot.statuses.map((row) => [row.movie_id, row])),
     [snapshot.statuses],
+  )
+
+  const statusFor = useCallback((movieId: string) => statusByMovie.get(movieId), [statusByMovie])
+
+  // Guarda un estado. Sin red, lo deja en la cola y devuelve la fila local para que la interfaz no espere.
+  const writeStatus = useCallback(
+    async (movieId: string, desired: DesiredStatus | null, current: UserStatus | undefined): Promise<UserStatus | null> => {
+      if (!user) return null
+      try {
+        if (desired == null) {
+          await repo.clearStatus(user.id, movieId)
+          return null
+        }
+        return await repo.saveStatus({ userId: user.id, movieId, ...desired })
+      } catch (caught) {
+        if (user.demo || !isNetworkFailure(caught)) throw caught
+        const now = new Date().toISOString()
+        const queue = enqueueStatus(await readQueue(), { userId: user.id, movieId, desired, queuedAt: now })
+        await writeQueue(queue)
+        setPendingCount(pendingFor(queue, user.id).length)
+        toast('Sin conexión. Se guardará al volver la red.', { id: 'films-offline-queue' })
+        return desired == null ? null : localStatusRow(user.id, movieId, desired, current, now)
+      }
+    },
+    [repo, user],
+  )
+
+  const putRow = (movieId: string, row: UserStatus | null) =>
+    setSnapshot((state) => ({
+      ...state,
+      statuses: row
+        ? [...state.statuses.filter((item) => item.movie_id !== movieId), row]
+        : state.statuses.filter((item) => item.movie_id !== movieId),
+    }))
+
+  const restoreStatus = useCallback(
+    async (movieId: string, previous: UserStatus | null) => {
+      if (!user) return
+      try {
+        const current = statusByMovie.get(movieId)
+        const saved = await writeStatus(
+          movieId,
+          previous ? { status: previous.status, rating: previous.rating, watchedAt: previous.watched_at } : null,
+          current,
+        )
+        putRow(movieId, saved)
+      } catch (caught) {
+        toast.error(caught instanceof Error ? caught.message : 'No se pudo deshacer')
+      }
+    },
+    [statusByMovie, user, writeStatus],
   )
 
   const setStatus = useCallback(
     async (movieId: string, status: WatchStatus | null) => {
       if (!user) return
       const previous = snapshot.statuses
-      const current = previous.find((row) => row.movie_id === movieId)
+      const current = statusByMovie.get(movieId)
       try {
         if (status == null) {
-          setSnapshot((state) => ({ ...state, statuses: state.statuses.filter((row) => row.movie_id !== movieId) }))
-          await repo.clearStatus(user.id, movieId)
+          putRow(movieId, null)
+          await writeStatus(movieId, null, current)
           toast('Quitada de tus listas')
           return
         }
         const watchedAt = status === 'watched' ? (current?.watched_at ?? new Date().toISOString()) : null
-        const saved = await repo.saveStatus({
-          userId: user.id,
-          movieId,
-          status,
-          rating: current?.rating ?? null,
-          watchedAt,
-        })
-        setSnapshot((state) => ({
-          ...state,
-          statuses: [...state.statuses.filter((row) => row.movie_id !== movieId), saved],
-        }))
+        const saved = await writeStatus(movieId, { status, rating: current?.rating ?? null, watchedAt }, current)
+        putRow(movieId, saved)
         if (status === 'not_interested') {
           toast('Oculta para ti', {
             action: {
@@ -122,93 +285,62 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar')
       }
     },
-    [repo, snapshot.statuses, user],
-  )
-
-  const restoreStatus = useCallback(
-    async (movieId: string, previous: UserStatus | null) => {
-      if (!user) return
-      if (!previous) {
-        await repo.clearStatus(user.id, movieId)
-        setSnapshot((state) => ({ ...state, statuses: state.statuses.filter((row) => row.movie_id !== movieId) }))
-        return
-      }
-      const saved = await repo.saveStatus({
-        userId: user.id,
-        movieId,
-        status: previous.status,
-        rating: previous.rating,
-        watchedAt: previous.watched_at,
-      })
-      setSnapshot((state) => ({
-        ...state,
-        statuses: [...state.statuses.filter((row) => row.movie_id !== movieId), saved],
-      }))
-    },
-    [repo, user],
+    [restoreStatus, snapshot.statuses, statusByMovie, user, writeStatus],
   )
 
   const markWatched = useCallback(
     async (movieId: string, rating: number) => {
       if (!user) return
       const previous = snapshot.statuses
-      const current = previous.find((row) => row.movie_id === movieId)
+      const current = statusByMovie.get(movieId)
       const score = Math.min(10, Math.max(1, Math.round(rating)))
       try {
-        const saved = await repo.saveStatus({
-          userId: user.id,
+        const saved = await writeStatus(
           movieId,
-          status: 'watched',
-          rating: score,
-          watchedAt: current?.watched_at ?? new Date().toISOString(),
-        })
-        setSnapshot((state) => ({
-          ...state,
-          statuses: [...state.statuses.filter((row) => row.movie_id !== movieId), saved],
-        }))
+          { status: 'watched', rating: score, watchedAt: current?.watched_at ?? new Date().toISOString() },
+          current,
+        )
+        putRow(movieId, saved)
         toast(`Nota ${score} de 10`)
       } catch (caught) {
         setSnapshot((state) => ({ ...state, statuses: previous }))
         toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar la nota')
       }
     },
-    [repo, snapshot.statuses, user],
+    [snapshot.statuses, statusByMovie, user, writeStatus],
+  )
+
+  const patchStatus = useCallback(
+    async (movieId: string, patch: Partial<DesiredStatus>, failure: string) => {
+      if (!user) return
+      const current = statusByMovie.get(movieId)
+      if (!current) return
+      const previous = snapshot.statuses
+      const desired: DesiredStatus = {
+        status: current.status,
+        rating: 'rating' in patch ? (patch.rating ?? null) : current.rating,
+        watchedAt: 'watchedAt' in patch ? (patch.watchedAt ?? null) : current.watched_at,
+      }
+      putRow(movieId, localStatusRow(user.id, movieId, desired, current, current.created_at))
+      try {
+        const saved = await writeStatus(movieId, desired, current)
+        if (saved) putRow(movieId, saved)
+      } catch (caught) {
+        setSnapshot((state) => ({ ...state, statuses: previous }))
+        toast.error(caught instanceof Error ? caught.message : failure)
+      }
+    },
+    [snapshot.statuses, statusByMovie, user, writeStatus],
   )
 
   const setRating = useCallback(
-    async (movieId: string, rating: number | null) => {
-      if (!user) return
-      const previous = snapshot.statuses
-      setSnapshot((state) => ({
-        ...state,
-        statuses: state.statuses.map((row) => (row.movie_id === movieId ? { ...row, rating } : row)),
-      }))
-      try {
-        await repo.setRating(user.id, movieId, rating)
-      } catch (caught) {
-        setSnapshot((state) => ({ ...state, statuses: previous }))
-        toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar la nota')
-      }
-    },
-    [repo, snapshot.statuses, user],
+    (movieId: string, rating: number | null) => patchStatus(movieId, { rating }, 'No se pudo guardar la nota'),
+    [patchStatus],
   )
 
   const setWatchedAt = useCallback(
-    async (movieId: string, watchedAt: string) => {
-      if (!user) return
-      const previous = snapshot.statuses
-      setSnapshot((state) => ({
-        ...state,
-        statuses: state.statuses.map((row) => (row.movie_id === movieId ? { ...row, watched_at: watchedAt } : row)),
-      }))
-      try {
-        await repo.setWatchedAt(user.id, movieId, watchedAt)
-      } catch (caught) {
-        setSnapshot((state) => ({ ...state, statuses: previous }))
-        toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar la fecha')
-      }
-    },
-    [repo, snapshot.statuses, user],
+    (movieId: string, watchedAt: string) => patchStatus(movieId, { watchedAt }, 'No se pudo guardar la fecha'),
+    [patchStatus],
   )
 
   const createList = useCallback(
@@ -293,17 +425,29 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     [repo, snapshot.items],
   )
 
-  const suggestionDate = pickSuggestionDate(
-    snapshot.suggestions.map((item) => item.date),
-    todayInLisbon(),
+  const suggestionDate = useMemo(
+    () =>
+      pickSuggestionDate(
+        snapshot.suggestions.map((item) => item.date),
+        todayInLisbon(),
+      ),
+    [snapshot.suggestions],
   )
-  const todaySuggestions = suggestionsForDate(snapshot.suggestions, suggestionDate).filter((item) => {
-    const movie = snapshot.movies.find((entry) => entry.id === item.movie_id)
-    if (!movie) return false
-    return isAvailableInCountry(movie, country) && passesHousePrefs(movie, prefs)
-  })
-  const browseMovies = snapshot.movies.filter((movie) => isAvailableInCountry(movie, country) && passesHousePrefs(movie, prefs))
-  const offersFor = (movie: MovieDetails) => availabilityInCountry(movie, country)
+  const todaySuggestions = useMemo(
+    () =>
+      suggestionsForDate(snapshot.suggestions, suggestionDate).filter((item) => {
+        const movie = movieById.get(item.movie_id)
+        if (!movie) return false
+        return isAvailableInCountry(movie, country) && passesHousePrefs(movie, prefs)
+      }),
+    [country, movieById, prefs, snapshot.suggestions, suggestionDate],
+  )
+  const browseMovies = useMemo(
+    () => snapshot.movies.filter((movie) => isAvailableInCountry(movie, country) && passesHousePrefs(movie, prefs)),
+    [country, prefs, snapshot.movies],
+  )
+  const offersFor = useCallback((movie: MovieDetails) => availabilityInCountry(movie, country), [country])
+  const movieFor = useCallback((movieId: string) => movieById.get(movieId), [movieById])
 
   const value = useMemo<CatalogValue>(
     () => ({
@@ -311,10 +455,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       detail,
+      staleSince,
+      pendingCount,
       suggestionDate,
       todaySuggestions,
       browseMovies,
       offersFor,
+      movieFor,
       refresh,
       statusFor,
       setStatus,
@@ -331,10 +478,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       detail,
+      staleSince,
+      pendingCount,
       suggestionDate,
       todaySuggestions,
       browseMovies,
       offersFor,
+      movieFor,
       refresh,
       statusFor,
       setStatus,

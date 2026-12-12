@@ -31,7 +31,15 @@ export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): M
   const query = filters.q.trim().toLocaleLowerCase('es')
   const matched = movies.filter((movie) => {
     if (query) {
-      const haystack = [movie.title, movie.original_title, movie.title_es, movie.title_pt, movie.title_en, movie.director]
+      const haystack = [
+        movie.title,
+        movie.original_title,
+        movie.title_es,
+        movie.title_pt,
+        movie.title_en,
+        movie.director,
+        ...(movie.main_cast ?? []).map((member) => member.name),
+      ]
         .filter(Boolean)
         .join(' ')
         .toLocaleLowerCase('es')
@@ -42,6 +50,7 @@ export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): M
     if (filters.type && !movie.availability.some((row) => row.type === filters.type)) return false
     if (filters.minImdb != null && (movie.imdb_rating == null || movie.imdb_rating < filters.minImdb)) return false
     if (filters.minRt != null && (movie.rt_score == null || movie.rt_score < filters.minRt)) return false
+    if (filters.maxRuntime != null && (movie.runtime == null || movie.runtime > filters.maxRuntime)) return false
     return true
   })
   return matched.sort((a, b) => compareMovies(a, b, filters.sort))

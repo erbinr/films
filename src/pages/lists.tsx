@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { PageState } from '@/pages/home'
+import { PageState } from '@/components/page-state'
 
 export function ListsPage() {
   const { user } = useAuth()
@@ -101,7 +101,7 @@ export function ListDetailPage() {
   const movies = catalog.items
     .filter((item) => item.list_id === list.id)
     .sort((a, b) => a.position - b.position)
-    .map((item) => catalog.movies.find((movie) => movie.id === item.movie_id))
+    .map((item) => catalog.movieFor(item.movie_id))
     .filter((movie) => movie != null)
 
   return (

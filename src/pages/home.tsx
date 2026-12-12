@@ -10,12 +10,13 @@ import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { TrailerButton, TrailerDialog } from '@/components/trailer-dialog'
 import { CinemaReminder } from '@/components/cinema-reminder'
 import { formatLongDate } from '@/lib/format'
+import { PageState } from '@/components/page-state'
 
 export function HomePage() {
   const catalog = useCatalog()
   const [trailerOpen, setTrailerOpen] = useState(false)
   if (catalog.loading && catalog.movies.length === 0) return <PageState title="Cargando la sala…" />
-  if (catalog.error) return <PageState title={catalog.error} detail={catalog.detail} onRetry={() => void catalog.refresh()} />
+  if (catalog.error && catalog.movies.length === 0) return <PageState title={catalog.error} detail={catalog.detail} onRetry={() => void catalog.refresh()} />
   const hidden = new Set(
     catalog.statuses
       .filter((row) => row.status === 'watched' || row.status === 'not_interested')
@@ -23,7 +24,7 @@ export function HomePage() {
   )
   const visibleSuggestions = catalog.todaySuggestions.filter((item) => !hidden.has(item.movie_id))
   const lead = visibleSuggestions[0]
-  const movie = lead ? catalog.movies.find((item) => item.id === lead.movie_id) : undefined
+  const movie = lead ? catalog.movieFor(lead.movie_id) : undefined
   const rest = visibleSuggestions.slice(movie ? 1 : 0)
 
   return (
@@ -75,39 +76,12 @@ export function HomePage() {
           <h2 className="font-serif text-3xl">También hoy</h2>
           <div className="mt-6 grid grid-cols-1 gap-8 sm:grid-cols-2 xl:grid-cols-3">
             {rest.map((item) => {
-              const suggested = catalog.movies.find((entry) => entry.id === item.movie_id)
+              const suggested = catalog.movieFor(item.movie_id)
               if (!suggested) return null
               return <MovieCard key={item.movie_id} movie={suggested} reason={item.reason} />
             })}
           </div>
         </section>
-      )}
-    </div>
-  )
-}
-
-export function PageState({
-  title,
-  detail,
-  onRetry,
-}: {
-  title: string
-  detail?: string | null
-  onRetry?: () => void
-}) {
-  return (
-    <div className="px-3 py-16 md:px-10">
-      <h1 className="max-w-xl font-serif text-4xl text-balance">{title}</h1>
-      {detail && (
-        <details className="mt-4 max-w-xl text-sm text-muted-foreground">
-          <summary>Detalle técnico</summary>
-          <p className="mt-2 break-words">{detail}</p>
-        </details>
-      )}
-      {onRetry && (
-        <button type="button" onClick={onRetry} className="mt-6 text-[var(--gold)]">
-          Reintentar
-        </button>
       )}
     </div>
   )
