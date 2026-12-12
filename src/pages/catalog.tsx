@@ -7,6 +7,7 @@ import { MovieCard } from '@/components/movie-card'
 import { ExternalSearch } from '@/components/external-search'
 import { SorteoDialog } from '@/components/sorteo-dialog'
 import { PageState } from '@/components/page-state'
+import { PosterGridSkeleton } from '@/components/skeletons'
 import { filterMovies, isSortKey, moviesOnShelf } from '@/lib/catalog'
 import { providerLabel } from '@/lib/providers'
 import type { CatalogFilters, Shelf, SortKey } from '@/lib/types'
@@ -53,7 +54,7 @@ export function CatalogPage() {
     setParams(next, { replace: true })
   }
 
-  if (catalog.loading && catalog.movies.length === 0) return <PageState title="Abriendo el catálogo…" />
+  if (catalog.loading && catalog.movies.length === 0) return <PosterGridSkeleton label="Abriendo el catálogo" />
   if (catalog.error && catalog.movies.length === 0) {
     return <PageState title={catalog.error} detail={catalog.detail} onRetry={() => void catalog.refresh()} />
   }
@@ -227,7 +228,7 @@ function FilterSelect({
   children: ReactNode
 }) {
   return (
-    <label className="flex shrink-0 flex-col gap-1 text-[11px] tracking-wide text-muted-foreground uppercase">
+    <label className="flex shrink-0 flex-col gap-1 text-xs text-muted-foreground">
       {label}
       <select
         value={value}

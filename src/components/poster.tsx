@@ -21,7 +21,7 @@ export function Poster({
     return (
       <div
         className={cn(
-          'flex h-full w-full items-end bg-[radial-gradient(circle_at_30%_15%,rgba(228,192,122,0.35),transparent_42%),linear-gradient(165deg,#2a2118,#0c0b0a)] p-3',
+          'flex h-full w-full items-end bg-[radial-gradient(circle_at_30%_15%,rgba(228,192,122,0.35),transparent_42%),linear-gradient(165deg,var(--butaca),var(--sala))] p-3',
           className,
         )}
       >

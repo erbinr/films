@@ -16,9 +16,9 @@ export function MovieTitles({
   const Tag = variant === 'hero' || variant === 'page' ? 'h1' : variant === 'cinema' ? 'h2' : 'div'
   const heading =
     variant === 'hero'
-      ? 'font-serif text-5xl leading-[0.95] text-balance text-[var(--cream)] md:text-7xl'
+      ? 'film-title font-serif text-5xl font-semibold leading-[0.95] text-balance text-[var(--cream)] md:text-7xl'
       : variant === 'page'
-        ? 'font-serif text-4xl leading-tight text-balance md:text-6xl'
+        ? 'film-title font-serif text-4xl font-semibold leading-tight text-balance md:text-6xl'
         : variant === 'cinema'
           ? 'font-serif text-lg leading-tight font-semibold text-balance sm:text-xl'
           : variant === 'dense'

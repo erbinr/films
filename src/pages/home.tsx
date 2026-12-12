@@ -9,13 +9,14 @@ import { Ratings } from '@/components/ratings'
 import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { TrailerButton, TrailerDialog } from '@/components/trailer-dialog'
 import { CinemaReminder } from '@/components/cinema-reminder'
-import { formatLongDate } from '@/lib/format'
+import { formatLongDate, todayInLisbon } from '@/lib/format'
+import { HeroSkeleton } from '@/components/skeletons'
 import { PageState } from '@/components/page-state'
 
 export function HomePage() {
   const catalog = useCatalog()
   const [trailerOpen, setTrailerOpen] = useState(false)
-  if (catalog.loading && catalog.movies.length === 0) return <PageState title="Cargando la sala…" />
+  if (catalog.loading && catalog.movies.length === 0) return <HeroSkeleton />
   if (catalog.error && catalog.movies.length === 0) return <PageState title={catalog.error} detail={catalog.detail} onRetry={() => void catalog.refresh()} />
   const hidden = new Set(
     catalog.statuses
@@ -34,12 +35,10 @@ export function HomePage() {
         <section className="relative min-h-[78dvh]">
           <div className="absolute inset-0">
             <Poster src={movie.backdrop_url ?? movie.poster_url} title="" className="object-cover" size="hero" eager />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0c0b0a] via-[#0c0b0a]/75 to-[#0c0b0a]/20" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[var(--sala)] via-[var(--sala)]/75 to-[var(--sala)]/20" />
           </div>
           <div className="relative flex min-h-[78dvh] flex-col justify-end px-3 pt-16 pb-8 md:px-10 md:pb-12">
-            <p className="text-xs tracking-[0.22em] text-[var(--gold)] uppercase">
-              Sugerencias · {formatLongDate(lead.date)}
-            </p>
+            <p className="text-sm text-[var(--gold)]">{suggestionLabel(lead.date)}</p>
             <div className="mt-3 max-w-3xl">
               <MovieTitles movie={movie} variant="hero" />
             </div>
@@ -48,7 +47,7 @@ export function HomePage() {
               <Ratings movie={movie} />
             </div>
             <div className="mt-4">
-              <ProviderBadges availability={movie.availability} movie={movie} />
+              <ProviderBadges availability={movie.availability} movie={movie} summary />
             </div>
             <div className="mt-5 flex flex-wrap gap-2">
               <MovieActions movieId={movie.id} />
@@ -85,4 +84,12 @@ export function HomePage() {
       )}
     </div>
   )
+}
+
+function suggestionLabel(date: string): string {
+  if (date === todayInLisbon()) {
+    const weekday = new Intl.DateTimeFormat('es-ES', { weekday: 'long', timeZone: 'Europe/Lisbon' }).format(new Date(`${date}T12:00:00Z`))
+    return `Para hoy, ${weekday} ${formatLongDate(date)}`
+  }
+  return `Sugerencia del ${formatLongDate(date)}`
 }

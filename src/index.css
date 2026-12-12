@@ -50,26 +50,31 @@
 
 :root {
     color-scheme: dark;
-    background-color: #0c0b0a;
-    --background: oklch(0.16 0.008 60);
-    --foreground: oklch(0.95 0.02 85);
-    --card: oklch(0.21 0.012 60);
-    --card-foreground: oklch(0.95 0.02 85);
-    --popover: oklch(0.2 0.012 60);
-    --popover-foreground: oklch(0.95 0.02 85);
+    /* La sala: marrón muy oscuro, no negro; la butaca para superficies; la pantalla para el texto. */
+    --sala: #17130f;
+    --butaca: #241d18;
+    --pantalla: #f1eadc;
+    --acomodador: #a99d8b;
+    background-color: var(--sala);
+    --background: var(--sala);
+    --foreground: var(--pantalla);
+    --card: var(--butaca);
+    --card-foreground: var(--pantalla);
+    --popover: var(--butaca);
+    --popover-foreground: var(--pantalla);
     --accent: #e4c07a;
     --primary: var(--accent);
     --primary-foreground: oklch(0.22 0.03 70);
     --secondary: oklch(0.28 0.014 60);
     --secondary-foreground: oklch(0.95 0.02 85);
     --muted: oklch(0.26 0.012 60);
-    --muted-foreground: oklch(0.74 0.02 80);
+    --muted-foreground: var(--acomodador);
     --accent-foreground: oklch(0.22 0.03 70);
     --destructive: oklch(0.65 0.18 30);
-    --border: oklch(0.34 0.015 60);
-    --input: oklch(0.34 0.015 60);
+    --border: oklch(0.32 0.014 55);
+    --input: oklch(0.32 0.014 55);
     --ring: var(--accent);
-    --cream: oklch(0.95 0.02 85);
+    --cream: var(--pantalla);
     --gold: var(--accent);
     --line: oklch(0.34 0.015 60);
     --chart-1: oklch(0.87 0 0);
@@ -89,25 +94,25 @@
 }
 
 .dark {
-    --background: oklch(0.16 0.008 60);
-    --foreground: oklch(0.95 0.02 85);
-    --card: oklch(0.21 0.012 60);
-    --card-foreground: oklch(0.95 0.02 85);
-    --popover: oklch(0.2 0.012 60);
-    --popover-foreground: oklch(0.95 0.02 85);
+    --background: var(--sala);
+    --foreground: var(--pantalla);
+    --card: var(--butaca);
+    --card-foreground: var(--pantalla);
+    --popover: var(--butaca);
+    --popover-foreground: var(--pantalla);
     --accent: #e4c07a;
     --primary: var(--accent);
     --primary-foreground: oklch(0.22 0.03 70);
     --secondary: oklch(0.28 0.014 60);
     --secondary-foreground: oklch(0.95 0.02 85);
     --muted: oklch(0.26 0.012 60);
-    --muted-foreground: oklch(0.74 0.02 80);
+    --muted-foreground: var(--acomodador);
     --accent-foreground: oklch(0.22 0.03 70);
     --destructive: oklch(0.65 0.18 30);
-    --border: oklch(0.34 0.015 60);
-    --input: oklch(0.34 0.015 60);
+    --border: oklch(0.32 0.014 55);
+    --input: oklch(0.32 0.014 55);
     --ring: var(--accent);
-    --cream: oklch(0.95 0.02 85);
+    --cream: var(--pantalla);
     --gold: var(--accent);
     --line: oklch(0.34 0.015 60);
     --chart-1: oklch(0.87 0 0);
@@ -133,7 +138,7 @@
     @apply bg-background text-foreground;
     }
   html, body {
-    background-color: #0c0b0a;
+    background-color: var(--sala);
     }
   html {
     @apply font-sans;
@@ -155,10 +160,13 @@
     font-optical-sizing: auto;
   }
   body {
-    background:
-      radial-gradient(1200px 500px at 10% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 50%),
-      var(--background);
+    background: var(--background);
     overscroll-behavior: none;
+  }
+  /* Títulos de película: Fraunces con el eje óptico al máximo en tamaños grandes. */
+  .film-title {
+    font-variation-settings: 'opsz' 144, 'SOFT' 30;
+    letter-spacing: -0.01em;
   }
 }
 
@@ -170,4 +178,28 @@
   html {
     font-size: 17px;
   }
+}
+
+/* Navegación entre tarjeta y ficha: un fundido corto. Sin movimiento si se pide. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(100deg, var(--butaca) 40%, color-mix(in srgb, var(--butaca) 70%, var(--pantalla)) 50%, var(--butaca) 60%);
+  background-size: 200% 100%;
+  animation: skeleton 1.4s linear infinite;
+}
+@keyframes skeleton {
+  to { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
 }

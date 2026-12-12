@@ -334,7 +334,7 @@ function SorteoOutcome({
 function ChoiceRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-[11px] tracking-wide text-muted-foreground uppercase">{label}</legend>
+      <legend className="text-xs text-muted-foreground">{label}</legend>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
       <div className="mt-2 flex flex-wrap gap-2">{children}</div>
     </fieldset>

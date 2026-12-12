@@ -5,7 +5,7 @@ import { useCatalog } from '@/catalog/catalog-context'
 import { MovieCard } from '@/components/movie-card'
 import { SignInPrompt } from '@/components/sign-in-prompt'
 import { Button } from '@/components/ui/button'
-import { PageState } from '@/components/page-state'
+import { PosterGridSkeleton } from '@/components/skeletons'
 import { usePrefs } from '@/prefs/prefs-context'
 import { householdNote, householdWatchlist, readWatchlistMode, writeWatchlistMode, type WatchlistMode } from '@/lib/household'
 import { isAvailableInCountry } from '@/lib/prefs'
@@ -43,7 +43,7 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
       </div>
     )
   }
-  if (catalog.loading && catalog.movies.length === 0) return <PageState title="Cargando tu lista…" />
+  if (catalog.loading && catalog.movies.length === 0) return <PosterGridSkeleton label="Cargando tu lista" />
   const rows = catalog.statuses
     .filter((row) => row.status === status)
     .sort((a, b) => (b.watched_at ?? b.created_at).localeCompare(a.watched_at ?? a.created_at))

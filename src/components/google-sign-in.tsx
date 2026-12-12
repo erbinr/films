@@ -113,7 +113,7 @@ export function GoogleSignIn() {
       <div className="relative mx-auto h-12 w-full" style={width ? { width } : undefined}>
         <button
           type="button"
-          className="flex h-12 w-full items-center justify-center gap-3 rounded-full bg-[#161513] px-4 text-base text-[var(--cream)] ring-offset-2 ring-offset-[#0c0b0a] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none disabled:opacity-60"
+          className="flex h-12 w-full items-center justify-center gap-3 rounded-full bg-[#161513] px-4 text-base text-[var(--cream)] ring-offset-2 ring-offset-[var(--sala)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none disabled:opacity-60"
           disabled={mode === 'loading' || pending}
           onClick={() => {
             if (mode !== 'fallback') return

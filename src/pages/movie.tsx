@@ -37,7 +37,7 @@ export function MoviePage() {
     <div>
       <section className="relative h-[42vh] min-h-64 md:h-[52vh]">
         <Poster src={movie.backdrop_url ?? movie.poster_url} title={primaryTitle(movie)} size="hero" eager />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0c0b0a] via-[#0c0b0a]/40 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[var(--sala)] via-[var(--sala)]/40 to-transparent" />
       </section>
       <div className="relative z-10 -mt-28 grid w-full gap-6 px-3 md:-mt-36 md:grid-cols-[220px_1fr] md:px-10">
         <div className="hidden w-full overflow-hidden rounded-xl shadow-2xl md:block">
@@ -46,12 +46,11 @@ export function MoviePage() {
           </div>
         </div>
         <div className="max-w-3xl">
-          <p className="text-xs tracking-[0.2em] text-[var(--gold)] uppercase">{movie.year ?? 'Sin año'}</p>
-          <div className="mt-2">
+          <div>
             <MovieTitles movie={movie} variant="page" />
           </div>
           <p className="mt-3 text-sm text-muted-foreground">
-            {[formatRuntime(movie.runtime), movie.director].filter(Boolean).join(' · ')}
+            {[movie.year, formatRuntime(movie.runtime), movie.director].filter(Boolean).join(', ')}
           </p>
           <div className="mt-3">
             <GenreChips genres={movie.genres} />

@@ -82,7 +82,7 @@ export function AppUpdates() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0c0b0a]/80 px-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[var(--sala)]/80 px-6 backdrop-blur-sm"
     >
       <p className="font-serif text-2xl text-[var(--cream)]">Actualizando Films…</p>
     </div>

@@ -43,7 +43,7 @@ export function CinemaReminder() {
       to="/cinema"
       className="mx-3 mt-4 block rounded-xl border border-border bg-card px-4 py-3 md:mx-10"
     >
-      <p className="text-xs tracking-[0.2em] text-[var(--gold)] uppercase">Forum Madeira</p>
+      <p className="text-sm text-[var(--gold)]">Forum Madeira</p>
       <p className="mt-1 text-sm text-[var(--cream)]">
         {next.title} · {sessionDayLabel(next.date, lisbonToday())} {next.time}
       </p>

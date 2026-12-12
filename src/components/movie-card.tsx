@@ -12,7 +12,7 @@ export function MovieCard({ movie, reason }: { movie: MovieDetails; reason?: str
   const status = useCatalog().statusFor(movie.id)
   return (
     <article className="flex flex-col gap-3">
-      <Link to={`/pelicula/${movie.id}`} className="block overflow-hidden rounded-xl bg-card shadow-[0_20px_50px_rgba(0,0,0,0.35)]">
+      <Link to={`/pelicula/${movie.id}`} viewTransition className="block overflow-hidden rounded-xl bg-card shadow-[0_20px_50px_rgba(0,0,0,0.35)]">
         <div className="aspect-[2/3]">
           <Poster src={movie.poster_url} title={primaryTitle(movie)} />
         </div>
@@ -23,7 +23,7 @@ export function MovieCard({ movie, reason }: { movie: MovieDetails; reason?: str
             movie={movie}
             variant="card"
             title={
-              <Link to={`/pelicula/${movie.id}`} className="hover:text-[var(--accent)]">
+              <Link to={`/pelicula/${movie.id}`} viewTransition className="hover:text-[var(--accent)]">
                 {primaryTitle(movie)}
               </Link>
             }
@@ -40,7 +40,7 @@ export function MovieCard({ movie, reason }: { movie: MovieDetails; reason?: str
             Tu nota <span className="font-serif text-lg text-[var(--accent)]">{status.rating}</span>/10
           </p>
         )}
-        <ProviderBadges availability={movie.availability} movie={movie} />
+        <ProviderBadges availability={movie.availability} movie={movie} summary />
         <MovieActions movieId={movie.id} compact />
       </div>
     </article>
