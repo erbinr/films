@@ -8,6 +8,7 @@ import { Ratings } from '@/components/ratings'
 import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { TrailerButton, TrailerDialog } from '@/components/trailer-dialog'
 import { CinemaReminder } from '@/components/cinema-reminder'
+import { HoySwitch } from '@/components/hoy-switch'
 import { formatLongDate, todayInLisbon } from '@/lib/format'
 import { HeroSkeleton } from '@/components/skeletons'
 import { PageState } from '@/components/page-state'
@@ -33,8 +34,9 @@ export function HomePage() {
 
   return (
     <div>
-      <header className="px-3 pt-6 md:px-10 md:pt-10">
-        <h1 className="font-serif text-4xl md:text-5xl">{date ? dayTitle(date) : 'Hoy'}</h1>
+      <header className="px-3 pt-4 md:px-10 md:pt-8">
+        <HoySwitch mode="casa" />
+        <h1 className="mt-5 font-serif text-3xl md:text-5xl">{date ? dayTitle(date) : 'Hoy'}</h1>
         {picks.length > 0 && (
           <p className="mt-2 text-muted-foreground">
             {picks.length === 1 ? 'Una sugerencia para esta noche.' : `${picks.length} sugerencias para esta noche. Elige una.`}
@@ -96,7 +98,7 @@ export function HomePage() {
         <section className="px-3 py-10 md:px-10">
           <p className="max-w-lg text-muted-foreground">
             {catalog.todaySuggestions.length > 0
-              ? 'Ya habéis visto o descartado las sugerencias de hoy. Mañana llegan más.'
+              ? 'Ya vieron o descartaron las sugerencias de hoy. Mañana llegan más.'
               : 'Hoy todavía no hay sugerencias. El catálogo sigue disponible.'}
           </p>
           <Link to="/catalogo" className="mt-6 inline-flex text-[var(--gold)]">

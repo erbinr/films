@@ -5,6 +5,6 @@ export function countryFlag(code: string | null | undefined): string {
 
 export function countryLabel(code: string | null | undefined): string | null {
   if (!code || !/^[A-Za-z]{2}$/.test(code)) return null
-  const flag = countryFlag(code)
-  return flag ? `${flag} ${code.toUpperCase()}` : code.toUpperCase()
+  // Lenguaje Sala: sin emojis; el país va como código.
+  return code.toUpperCase()
 }

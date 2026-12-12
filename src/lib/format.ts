@@ -54,3 +54,17 @@ export function asNumber(value: unknown): number | null {
   }
   return null
 }
+
+/** Nota de quien mira, con coma decimal si la tiene: 8 → «8», 7.5 → «7,5». */
+export function formatRating(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toLocaleString('es-ES', { maximumFractionDigits: 1 })
+}
+
+/** Duración compacta para la línea de datos: «2 h 24», «1 h», «95 min». */
+export function formatRuntimeShort(minutes: number | null): string | null {
+  if (minutes == null || minutes <= 0) return null
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours <= 0) return `${rest} min`
+  return rest === 0 ? `${hours} h` : `${hours} h ${String(rest).padStart(2, '0')}`
+}

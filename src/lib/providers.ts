@@ -1,15 +1,24 @@
 import type { Availability } from '@/lib/types'
-export const PROVIDERS: Record<string, { label: string; className: string }> = {
-  netflix: { label: 'Netflix', className: 'bg-[#e50914] text-white' },
-  prime: { label: 'Prime Video', className: 'bg-[#1a98ff] text-white' },
-  appletv_plus: { label: 'Apple TV+', className: 'bg-white text-black' },
-  appletv_store: { label: 'Apple TV', className: 'bg-[#2a2a2e] text-white ring-1 ring-white/25' },
+// Lenguaje Sala: sin colores de marca; el nombre de la plataforma basta.
+export const PROVIDERS: Record<string, { label: string }> = {
+  netflix: { label: 'Netflix' },
+  prime: { label: 'Prime Video' },
+  appletv_plus: { label: 'Apple TV+' },
+  appletv_store: { label: 'Apple TV' },
 }
 
 export const TYPE_LABEL: Record<string, string> = {
   subscription: 'Suscripción',
   rent: 'Alquiler',
   buy: 'Compra',
+}
+
+export type WatchMode = 'ver' | 'comprar'
+
+/** «Ver» si está incluida en alguna suscripción; «Comprar» si solo se puede alquilar o comprar. */
+export function watchMode(rows: Availability[]): WatchMode | null {
+  if (rows.length === 0) return null
+  return rows.some((row) => row.type === 'subscription') ? 'ver' : 'comprar'
 }
 
 export function providerLabel(slug: string, name?: string | null): string {

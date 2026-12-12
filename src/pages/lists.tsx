@@ -1,3 +1,4 @@
+import { ListasTabs } from '@/components/listas-tabs'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
@@ -22,11 +23,10 @@ export function ListsPage() {
 
   return (
     <div className="px-3 py-4 md:px-10 md:py-6">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-4xl">Listas</h1>
-          <p className="mt-2 text-muted-foreground">Para lo que no cabe en Para ver.</p>
-        </div>
+      <h1 className="sr-only">Mis listas</h1>
+      <ListasTabs />
+      <div className="mt-5 flex items-end justify-between gap-4">
+        <p className="text-muted-foreground">Para lo que no cabe en Para ver.</p>
         <Button type="button" className="h-11" onClick={() => (user ? setOpen(true) : setNeedLogin(true))}>
           Nueva lista
         </Button>
@@ -106,8 +106,8 @@ export function ListDetailPage() {
 
   return (
     <div className="px-3 py-4 md:px-10 md:py-6">
-      <p className="text-sm text-[var(--gold)]">Lista</p>
-      <h1 className="mt-2 font-serif text-4xl">{list.name}</h1>
+      <ListasTabs />
+      <h1 className="mt-6 font-serif text-4xl">{list.name}</h1>
       {list.description && <p className="mt-2 max-w-xl text-muted-foreground">{list.description}</p>}
       <div className="mt-4 flex gap-4 text-sm">
         <button
@@ -126,9 +126,9 @@ export function ListDetailPage() {
         </button>
       </div>
       {movies.length === 0 ? (
-        <p className="mt-8 text-muted-foreground">La lista está vacía. Desde una ficha, pulsa Añadir a lista.</p>
+        <p className="mt-8 text-muted-foreground">La lista está vacía. Desde una ficha, toca Agregar a una lista.</p>
       ) : (
-        <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {movies.map((movie) => (
             <div key={movie.id} className="space-y-2">
               <MovieCard movie={movie} />

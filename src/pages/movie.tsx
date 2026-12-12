@@ -126,7 +126,7 @@ export function MoviePage() {
           {mixtape.length > 0 && (
             <section className="mt-10">
               <h2 className="font-serif text-2xl">Si te gustó, prueba estas</h2>
-              <div className="mt-4 grid grid-cols-1 gap-8 sm:grid-cols-3">
+              <div className="mt-4 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4">
                 {mixtape.map((item) => (
                   <MovieCard key={item.id} movie={item} />
                 ))}

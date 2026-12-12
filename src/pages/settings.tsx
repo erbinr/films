@@ -8,7 +8,9 @@ import { useAuth } from '@/auth/auth-context'
 import { usePrefs } from '@/prefs/prefs-context'
 import { currentPushSubscription, pushSupported, subscribePush, unsubscribePush } from '@/lib/push-client'
 import { authHeaders } from '@/lib/session'
+import { AvailabilityAlerts } from '@/components/availability-alerts'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { cn } from 'cn'
 
 export function SettingsPage() {
@@ -57,126 +59,43 @@ export function SettingsPage() {
     if (!response.ok) alert(body.error || 'No se pudo enviar el aviso de prueba.')
   }
 
+  const householdNames = prefs.household?.members.map((member) => member.name ?? 'Sin nombre todavía') ?? []
+
   return (
     <div className="flex min-h-[70dvh] w-full flex-col gap-10 px-3 py-4 md:px-10 md:py-6">
-      <div>
-        <h1 className="font-serif text-4xl">Perfil</h1>
-        <p className="mt-2 max-w-lg text-muted-foreground">
-          País, gustos de la casa y avisos. Lo de la cuenta se guarda para ti; sin sesión, queda en este navegador.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-3xl font-semibold md:text-4xl">Perfil</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {user ? (user.demo ? 'Catálogo de ejemplo' : user.name) : 'Sin sesión: lo que elijas queda en este navegador.'}
+          </p>
+        </div>
+        <AvailabilityAlerts />
       </div>
 
-      <section className="max-w-xl space-y-3">
-        <h2 className="font-serif text-2xl">País</h2>
-        <p className="text-sm text-muted-foreground">
-          La disponibilidad y el catálogo se filtran por este país. Las sugerencias del día siguen saliendo de lo que ven Erbin y Vane;
-          si en tu país no están, no te aparecen. Cinema NOS es solo Portugal.
-        </p>
-        <label className="flex flex-col gap-1 text-sm">
-          País de visionado
-          <select
-            className="h-11 rounded-lg border border-border bg-card px-3"
-            value={prefs.country}
-            onChange={(event) => void prefs.setCountry(event.target.value)}
-          >
-            {sortedRegions().map((region) => (
-              <option key={region.code} value={region.code}>
-                {region.name} ({region.code})
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" className="h-11" onClick={() => void prefs.useMyLocation()}>
-            Usar mi ubicación
-          </Button>
-          {prefs.suggestedCountry && prefs.suggestedCountry !== prefs.country && (
-            <Button type="button" variant="outline" className="h-11" onClick={() => void prefs.useSuggestedCountry()}>
-              Usar {regionName(prefs.suggestedCountry)} (red)
-            </Button>
-          )}
-        </div>
-        {prefs.regionStatus?.status === 'pending' && (
-          <p className="text-sm text-muted-foreground">
-            Preparando catálogo en {prefs.countryName}… {prefs.regionStatus.movies_done}/{prefs.regionStatus.movies_total}
-          </p>
-        )}
-        {prefs.regionStatus?.status === 'error' && (
-          <p className="text-sm text-destructive">
-            {prefs.regionStatus.error}{' '}
-            <button type="button" className="underline" onClick={() => void prefs.refreshRegion()}>
-              Reintentar
-            </button>
-          </p>
-        )}
-      </section>
-
-      <section className="max-w-xl space-y-3">
-        <h2 className="font-serif text-2xl">Gustos de la casa</h2>
-        <label className="flex items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={prefs.prefs.hideHorror}
-            onChange={(event) => void prefs.setPrefs({ hideHorror: event.target.checked })}
-          />
-          Ocultar terror en el catálogo, las sugerencias y el sorteo
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          IMDb mínimo (opcional)
-          <select
-            className="h-11 rounded-lg border border-border bg-card px-3"
-            value={prefs.prefs.minImdb ?? ''}
-            onChange={(event) => void prefs.setPrefs({ minImdb: event.target.value ? Number(event.target.value) : null })}
-          >
-            <option value="">Sin mínimo</option>
-            <option value="7">7+</option>
-            <option value="7.5">7,5+</option>
-            <option value="8">8+</option>
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Rotten Tomatoes mínimo (opcional)
-          <select
-            className="h-11 rounded-lg border border-border bg-card px-3"
-            value={prefs.prefs.minRt ?? ''}
-            onChange={(event) => void prefs.setPrefs({ minRt: event.target.value ? Number(event.target.value) : null })}
-          >
-            <option value="">Sin mínimo</option>
-            <option value="75">75+</option>
-            <option value="80">80+</option>
-            <option value="90">90+</option>
-          </select>
-        </label>
-      </section>
+      {!user && (
+        <Link to="/login?next=%2Fajustes" className="inline-flex h-12 w-fit items-center rounded-xl bg-[var(--accent)] px-5 font-semibold text-[var(--primary-foreground)]">
+          Iniciar sesión con Google
+        </Link>
+      )}
 
       {logged && (
-        <section className="max-w-xl space-y-3">
-          <h2 className="font-serif text-2xl">Hogar</h2>
-          <p className="text-sm text-muted-foreground">
-            Comparte un código para ver las listas del otro, juntar lo que queréis ver y marcar a la vez lo que veis juntos.
-          </p>
+        <Group title="Hogar" note="Comparte el código para ver las listas del otro, juntar lo que quieren ver y marcar a la vez lo que ven juntos.">
           {prefs.household ? (
-            <div className="space-y-2">
-              <p className="text-sm">
-                Código: <span className="font-mono text-lg text-[var(--accent)]">{prefs.household.joinCode}</span>
+            <div className="space-y-1">
+              <p className="py-2 text-sm">
+                {householdNames.length > 1 ? householdNames.join(' y ') : 'Solo tú por ahora'}
+                <span className="text-muted-foreground"> · código </span>
+                <span className="font-semibold tracking-wider text-[var(--accent)]">{prefs.household.joinCode}</span>
               </p>
-              {prefs.household.members.length > 1 && (
-                <p className="text-sm text-muted-foreground">
-                  En el hogar: {prefs.household.members.map((member) => member.name ?? 'sin nombre').join(', ')}
-                </p>
-              )}
               {selfMember && (
-                <label className="flex min-h-11 items-center gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-[var(--accent)]"
-                    checked={selfMember.canMark}
-                    onChange={(event) => void prefs.setHouseholdCanMark(event.target.checked)}
-                  />
-                  Dejar que el hogar marque como vistas las películas que vemos juntos
-                </label>
+                <Toggle
+                  label="Marcar juntos lo que vemos juntos"
+                  checked={selfMember.canMark}
+                  onChange={(value) => void prefs.setHouseholdCanMark(value)}
+                />
               )}
-              <Button type="button" variant="outline" className="h-11" onClick={() => void prefs.leaveHousehold()}>
+              <Button type="button" variant="outline" className="mt-3 h-11" onClick={() => void prefs.leaveHousehold()}>
                 Salir del hogar
               </Button>
             </div>
@@ -189,7 +108,8 @@ export function SettingsPage() {
                 value={joinCode}
                 onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
                 placeholder="Código"
-                className="h-11 w-32 rounded-lg border border-border bg-card px-3 font-mono"
+                aria-label="Código del hogar"
+                className="h-11 w-32 rounded-xl border border-border bg-transparent px-3 tracking-wider"
                 maxLength={6}
               />
               <Button type="button" variant="outline" className="h-11" onClick={() => void prefs.joinHousehold(joinCode)}>
@@ -197,79 +117,120 @@ export function SettingsPage() {
               </Button>
             </div>
           )}
-        </section>
+        </Group>
       )}
 
       {logged && (
-        <section className="max-w-xl space-y-3">
-          <h2 className="font-serif text-2xl">Avisos</h2>
-          <p className="text-sm text-muted-foreground">
-            En el iPhone funcionan cuando Films está en la pantalla de inicio. No hay fecha de salida anticipada: el aviso «Ya no está»
-            llega cuando la oferta desaparece.
-          </p>
-          {pushSupported() ? (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" className="h-11" disabled={pushBusy} onClick={() => void togglePush()}>
-                {pushOn ? 'Cancelar avisos en este dispositivo' : 'Activar avisos en este dispositivo'}
-              </Button>
-              <Button type="button" variant="outline" className="h-11" disabled={!pushOn || pushBusy} onClick={() => void testPush()}>
-                Enviar aviso de prueba
-              </Button>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">Este navegador no admite avisos push. En iPhone, añade Films a la pantalla de inicio.</p>
-          )}
-          <Toggle label="Llegó (una de Para ver está en un proveedor)" checked={prefs.notify.arrivals} onChange={(value) => void prefs.setNotify({ arrivals: value })} />
-          <Toggle label="Ya no está (desapareció de un proveedor)" checked={prefs.notify.departures} onChange={(value) => void prefs.setNotify({ departures: value })} />
-          <Toggle
-            label="Domingo: cartel de Forum Madeira (solo Portugal, o si lo pides abajo)"
-            checked={prefs.notify.cinemaWeek}
-            onChange={(value) => void prefs.setNotify({ cinemaWeek: value })}
-          />
+        <Group title="Avisos" note="En el iPhone funcionan cuando Films está en la pantalla de inicio. «Ya no está» llega cuando la oferta desaparece; no hay fecha de salida anticipada.">
+          <Toggle label="Llega una de Para ver" checked={prefs.notify.arrivals} onChange={(value) => void prefs.setNotify({ arrivals: value })} />
+          <Toggle label="Desaparece de una plataforma" checked={prefs.notify.departures} onChange={(value) => void prefs.setNotify({ departures: value })} />
+          <Toggle label="Cartelera de Forum Madeira, los domingos" checked={prefs.notify.cinemaWeek} onChange={(value) => void prefs.setNotify({ cinemaWeek: value })} />
           {prefs.country !== 'PT' && (
             <Toggle
-              label="Quiero los avisos del cinema de Madeira aunque no esté en Portugal"
+              label="Avisos del cine de Madeira aunque no esté en Portugal"
               checked={prefs.notify.cinemaOptIn}
               onChange={(value) => void prefs.setNotify({ cinemaOptIn: value })}
             />
           )}
-          <Toggle
-            label="Viernes y sábado: películas recomendadas hoy (si están en tu país)"
-            checked={prefs.notify.dailyPicks}
-            onChange={(value) => void prefs.setNotify({ dailyPicks: value })}
-          />
-        </section>
+          <Toggle label="Recomendadas, viernes y sábado" checked={prefs.notify.dailyPicks} onChange={(value) => void prefs.setNotify({ dailyPicks: value })} />
+          {pushSupported() ? (
+            <div className="flex flex-wrap gap-2 pt-3">
+              <Button type="button" className="h-11" disabled={pushBusy} onClick={() => void togglePush()}>
+                {pushOn ? 'Desactivar en este dispositivo' : 'Activar en este dispositivo'}
+              </Button>
+              <Button type="button" variant="outline" className="h-11" disabled={!pushOn || pushBusy} onClick={() => void testPush()}>
+                Enviar uno de prueba
+              </Button>
+            </div>
+          ) : (
+            <p className="pt-3 text-sm text-muted-foreground">Este navegador no admite avisos. En iPhone, agrega Films a la pantalla de inicio.</p>
+          )}
+        </Group>
       )}
 
-      <section>
-        <h2 className="font-serif text-2xl">Color</h2>
-        <ul className="mt-4 grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-4">
+      <Group title="Gustos">
+        <Toggle label="Ocultar terror" checked={prefs.prefs.hideHorror} onChange={(value) => void prefs.setPrefs({ hideHorror: value })} />
+        <SelectRow
+          label="IMDb mínimo"
+          value={prefs.prefs.minImdb == null ? '' : String(prefs.prefs.minImdb)}
+          onChange={(value) => void prefs.setPrefs({ minImdb: value ? Number(value) : null })}
+          options={[
+            ['', 'Sin mínimo'],
+            ['7', '7+'],
+            ['7.5', '7,5+'],
+            ['8', '8+'],
+          ]}
+        />
+        <SelectRow
+          label="Rotten Tomatoes mínimo"
+          value={prefs.prefs.minRt == null ? '' : String(prefs.prefs.minRt)}
+          onChange={(value) => void prefs.setPrefs({ minRt: value ? Number(value) : null })}
+          options={[
+            ['', 'Sin mínimo'],
+            ['75', '75+'],
+            ['80', '80+'],
+            ['90', '90+'],
+          ]}
+        />
+      </Group>
+
+      <Group
+        title="País"
+        note="La disponibilidad y el catálogo se filtran por este país. Las sugerencias del día salen de lo que ven Erbin y Vane; si en tu país no están, no aparecen. El cine NOS es solo de Portugal."
+      >
+        <SelectRow
+          label="País de visionado"
+          value={prefs.country}
+          onChange={(value) => void prefs.setCountry(value)}
+          options={sortedRegions().map((region) => [region.code, `${region.name} (${region.code})`])}
+        />
+        <div className="flex flex-wrap gap-2 pt-3">
+          <Button type="button" variant="outline" className="h-11" onClick={() => void prefs.useMyLocation()}>
+            Usar mi ubicación
+          </Button>
+          {prefs.suggestedCountry && prefs.suggestedCountry !== prefs.country && (
+            <Button type="button" variant="outline" className="h-11" onClick={() => void prefs.useSuggestedCountry()}>
+              Usar {regionName(prefs.suggestedCountry)} (red)
+            </Button>
+          )}
+        </div>
+        {prefs.regionStatus?.status === 'pending' && (
+          <p className="pt-2 text-sm text-muted-foreground">
+            Preparando el catálogo en {prefs.countryName}… {prefs.regionStatus.movies_done}/{prefs.regionStatus.movies_total}
+          </p>
+        )}
+        {prefs.regionStatus?.status === 'error' && (
+          <p className="pt-2 text-sm text-destructive">
+            {prefs.regionStatus.error}{' '}
+            <button type="button" className="underline" onClick={() => void prefs.refreshRegion()}>
+              Reintentar
+            </button>
+          </p>
+        )}
+      </Group>
+
+      <Group title="Color">
+        <ul className="grid grid-cols-4 gap-3 pt-1 sm:grid-cols-8">
           {ACCENTS.map((accent) => (
-            <li key={accent.id}>
+            <li key={accent.id} className="flex flex-col items-center gap-1.5">
               <button
                 type="button"
                 aria-pressed={id === accent.id}
+                aria-label={accent.label}
                 onClick={() => void setAccent(accent.id)}
                 className={cn(
-                  'flex min-h-16 w-full items-center gap-3 rounded-xl border px-3 text-left',
-                  id === accent.id ? 'border-[var(--accent)]' : 'border-border',
+                  'size-11 rounded-full ring-offset-2 ring-offset-[var(--sala)]',
+                  id === accent.id ? 'ring-2 ring-[var(--cream)]' : '',
                 )}
-              >
-                <span className="size-7 rounded-full" style={{ background: accent.value }} />
-                <span className="text-sm">{accent.label}</span>
-              </button>
+                style={{ background: accent.value }}
+              />
+              <span className="text-[11px] text-muted-foreground">{accent.label}</span>
             </li>
           ))}
         </ul>
-      </section>
+      </Group>
 
-      <p>
-        <Link to="/recuento" className="text-[var(--gold)]">
-          Ver el recuento del año
-        </Link>
-      </p>
-
-      <div className="mt-auto flex flex-col gap-4 pt-8">
+      <div className="mt-auto flex flex-col gap-4 pt-4">
         {user && (
           <Button type="button" variant="outline" className="h-11 w-fit" onClick={() => void leave()}>
             Cerrar sesión
@@ -283,11 +244,50 @@ export function SettingsPage() {
   )
 }
 
+function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <section className="max-w-xl">
+      <h2 className="font-serif text-xl font-semibold">{title}</h2>
+      {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
+      <div className="mt-2">{children}</div>
+    </section>
+  )
+}
+
+function SelectRow({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: string
+  options: string[][]
+  onChange: (value: string) => void
+}) {
+  return (
+    <label className="flex min-h-12 items-center justify-between gap-3 border-b border-border/60 text-sm">
+      <span>{label}</span>
+      <select
+        className="h-9 max-w-[55%] rounded-lg bg-[var(--butaca)] px-2 text-sm text-[var(--cream)]"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {options.map(([optionValue, optionLabel]) => (
+          <option key={optionValue} value={optionValue}>
+            {optionLabel}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
-    <label className="flex items-start gap-3 text-sm">
-      <input type="checkbox" className="mt-1" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    <div className="flex min-h-12 items-center justify-between gap-3 border-b border-border/60 text-sm">
       <span>{label}</span>
-    </label>
+      <Switch checked={checked} onChange={onChange} label={label} />
+    </div>
   )
 }

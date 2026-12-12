@@ -13,11 +13,11 @@ export function HeroSkeleton() {
   )
 }
 
-export function PosterGridSkeleton({ label, count = 8 }: { label: string; count?: number }) {
+export function PosterGridSkeleton({ label, count = 9 }: { label: string; count?: number }) {
   return (
     <div role="status" aria-label={label} className="px-3 py-4 md:px-10 md:py-6">
       <div className="skeleton h-10 w-48 rounded-lg" />
-      <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="mt-8 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
         {Array.from({ length: count }, (_, index) => (
           <div key={index} className="space-y-3">
             <div className="skeleton aspect-[2/3] rounded-xl" />

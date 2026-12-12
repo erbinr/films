@@ -1,3 +1,4 @@
+import { HoySwitch } from '@/components/hoy-switch'
 import { useEffect, useState } from 'react'
 import { PlayIcon } from 'lucide-react'
 import { CinemaWatched } from '@/components/cinema-watched'
@@ -106,15 +107,15 @@ export function CinemaPage() {
 
   return (
     <div className="w-full px-3 py-4 md:px-10 md:py-6">
-      <p className="text-sm text-[var(--accent)]">Funchal</p>
-      <h1 className="mt-2 font-serif text-4xl">Cinema</h1>
+      <h1 className="sr-only">Cine</h1>
+      <HoySwitch mode="cine" />
       {country !== 'PT' && (
         <p className="mt-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
           El cartel de Cinemas NOS Forum Madeira es solo de Portugal. Tu país ahora es {countryName}.
         </p>
       )}
-      <p className="mt-2 max-w-xl text-muted-foreground">
-        {programme.theater.name}. Sesiones de hoy y los próximos días.
+      <p className="mt-4 max-w-xl text-muted-foreground">
+        {programme.theater.name}, Funchal. Sesiones de hoy y los próximos días.
         {programme.pending ? ` El cartel se está completando (${programme.pending} pendientes).` : ''}
       </p>
       <ul className="mt-5 flex w-full flex-col gap-4">
@@ -297,9 +298,9 @@ function groupSessions(sessions: Session[]): Array<[string, Session[]]> {
 function CinemaSkeleton() {
   return (
     <div className="w-full px-3 py-4 md:px-10 md:py-6" aria-busy="true" aria-live="polite">
-      <p className="text-sm text-[var(--accent)]">Funchal</p>
-      <h1 className="mt-2 font-serif text-4xl">Cinema</h1>
-      <p className="mt-2 text-muted-foreground">Mirando el cartel de Forum Madeira…</p>
+      <h1 className="sr-only">Cine</h1>
+      <HoySwitch mode="cine" />
+      <p className="mt-4 text-muted-foreground">Mirando el cartel de Forum Madeira…</p>
       <ul className="mt-5 flex w-full flex-col gap-4">
         {Array.from({ length: 4 }).map((_, index) => (
           <li key={index} className="h-40 animate-pulse rounded-xl bg-card" />

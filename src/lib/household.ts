@@ -103,8 +103,8 @@ export function householdNote(entry: HouseholdWatchlistEntry | undefined, meId: 
   const wanted =
     mine && others.length > 0
       ? others.length === 1 && nameOf(others[0]) == null
-        ? 'La queréis ver los dos'
-        : `La queréis ver tú y ${othersLabel(others, nameOf)}`
+        ? 'La quieren ver los dos'
+        : `La quieren ver tú y ${othersLabel(others, nameOf)}`
       : mine
         ? 'La quieres ver tú'
         : `La quiere ver ${othersLabel(others, nameOf)}`

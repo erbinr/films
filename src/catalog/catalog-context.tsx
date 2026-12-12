@@ -284,7 +284,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
             },
           })
         } else {
-          toast(status === 'watched' ? 'Marcada como vista' : 'Añadida a Para ver')
+          toast(status === 'watched' ? 'Marcada como vista' : 'Agregada a Para ver')
         }
       } catch (caught) {
         setSnapshot((state) => ({ ...state, statuses: previous }))
@@ -482,9 +482,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       try {
         const item = await repo.addItem(listId, movieId, position)
         setSnapshot((state) => ({ ...state, items: [...state.items, item] }))
-        toast('Añadida a la lista')
+        toast('Agregada a la lista')
       } catch (caught) {
-        toast.error(caught instanceof Error ? caught.message : 'No se pudo añadir')
+        toast.error(caught instanceof Error ? caught.message : 'No se pudo agregar')
       }
     },
     [repo, snapshot.items],

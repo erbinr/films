@@ -40,7 +40,7 @@ export function CinemaReminder() {
   if (country !== 'PT' || !next) return null
   return (
     <section className="px-3 py-10 md:px-10">
-      <h2 className="font-serif text-2xl">Si preferís salir</h2>
+      <h2 className="font-serif text-2xl">Si prefieren salir</h2>
       <Link to="/cinema" className="mt-3 block max-w-xl rounded-xl border border-border bg-card px-4 py-3 hover:border-[var(--accent)]">
         <p className="text-[var(--cream)]">{next.title}</p>
         <p className="mt-0.5 text-sm text-muted-foreground">
