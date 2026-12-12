@@ -130,5 +130,9 @@ export type CatalogFilters = {
   /** Duración máxima en minutos; las películas sin duración conocida no pasan el filtro. */
   maxRuntime: number | null
   type: '' | AvailabilityType
+  /** Cartelera de NOS: 'now' = en cines ahora; 'all' = todas las que pasaron por el cine, también las ocultas. */
+  cinema: '' | CinemaFilter
   sort: SortKey
 }
+
+export type CinemaFilter = 'now' | 'all'
