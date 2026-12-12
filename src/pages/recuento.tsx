@@ -78,7 +78,7 @@ export function RecuentoPage() {
             <>
               {sharedList.length > 0 && (
                 <div className="mt-6">
-                  <h3 className="text-sm tracking-wide text-muted-foreground uppercase">En las dos listas</h3>
+                  <h3 className="text-sm font-medium text-muted-foreground">En las dos listas</h3>
                   <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
                     {sharedList.map((movie) => (
                       <MovieCard key={movie.id} movie={movie} />
@@ -88,7 +88,7 @@ export function RecuentoPage() {
               )}
               {sharedLoved.length > 0 && (
                 <div className="mt-8">
-                  <h3 className="text-sm tracking-wide text-muted-foreground uppercase">Os gustó a los dos</h3>
+                  <h3 className="text-sm font-medium text-muted-foreground">Os gustó a los dos</h3>
                   <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
                     {sharedLoved.map((movie) => (
                       <MovieCard key={movie.id} movie={movie} />

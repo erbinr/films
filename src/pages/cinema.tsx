@@ -106,7 +106,7 @@ export function CinemaPage() {
 
   return (
     <div className="w-full px-3 py-4 md:px-10 md:py-6">
-      <p className="text-xs tracking-[0.2em] text-[var(--accent)] uppercase">Funchal</p>
+      <p className="text-sm text-[var(--accent)]">Funchal</p>
       <h1 className="mt-2 font-serif text-4xl">Cinema</h1>
       {country !== 'PT' && (
         <p className="mt-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
@@ -253,7 +253,7 @@ function splitGenres(value: string | null): string[] {
 function DayBlock({ date, sessions, today }: { date: string; sessions: Session[]; today: string }) {
   return (
     <div>
-      <p className="text-[10px] tracking-wide text-muted-foreground uppercase">{sessionDayLabel(date, today)}</p>
+      <p className="text-xs text-muted-foreground">{sessionDayLabel(date, today)}</p>
       <ul className="mt-1 flex flex-wrap gap-1">
         {sessions.map((session) => (
           <li
@@ -297,7 +297,7 @@ function groupSessions(sessions: Session[]): Array<[string, Session[]]> {
 function CinemaSkeleton() {
   return (
     <div className="w-full px-3 py-4 md:px-10 md:py-6" aria-busy="true" aria-live="polite">
-      <p className="text-xs tracking-[0.2em] text-[var(--accent)] uppercase">Funchal</p>
+      <p className="text-sm text-[var(--accent)]">Funchal</p>
       <h1 className="mt-2 font-serif text-4xl">Cinema</h1>
       <p className="mt-2 text-muted-foreground">Mirando el cartel de Forum Madeira…</p>
       <ul className="mt-5 flex w-full flex-col gap-4">

@@ -17,7 +17,7 @@ export function LoginPage() {
 
   return (
     <div className="relative min-h-dvh">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_22%,transparent),transparent_52%),#0c0b0a]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_22%,transparent),transparent_52%),var(--sala)]" />
       <main className="relative mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-6 py-16">
         <Link to="/" className="inline-flex items-center gap-3">
           <Logo className="size-12" />
@@ -52,7 +52,7 @@ export function LoginPage() {
 
 export function Splash() {
   return (
-    <div className="grid min-h-dvh place-items-center bg-[#0c0b0a]">
+    <div className="grid min-h-dvh place-items-center bg-[var(--sala)]">
       <div className="flex flex-col items-center gap-3">
         <Logo className="size-14" />
         <p className="font-serif text-4xl text-[var(--cream)]">Films</p>

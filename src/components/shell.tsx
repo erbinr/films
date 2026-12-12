@@ -28,7 +28,7 @@ export function Shell() {
 
   return (
     <div className="min-h-dvh">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border/80 bg-[#100e0c]/90 px-4 py-6 backdrop-blur md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border/80 bg-[var(--sala)]/90 px-4 py-6 backdrop-blur md:flex">
         <Wordmark />
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label="Secciones">
           {nav.map((link) => (
@@ -53,7 +53,7 @@ export function Shell() {
         </div>
       </aside>
       <div className="w-full md:pl-60">
-        <header className="sticky top-0 z-20 flex w-full items-center justify-between border-b border-border/60 bg-[#0c0b0a]/85 px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur md:hidden">
+        <header className="sticky top-0 z-20 flex w-full items-center justify-between border-b border-border/60 bg-[var(--sala)]/85 px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur md:hidden">
           <Wordmark compact />
           <div className="flex items-center gap-2">
             <AvailabilityAlerts />
@@ -70,7 +70,7 @@ export function Shell() {
         <Outlet />
         <TmdbNotice />
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-[#100e0c]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Secciones">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-[var(--sala)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Secciones">
         <ul className={`grid ${nav.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
           {nav.map((link) => (
             <li key={link.to}>
@@ -102,7 +102,7 @@ function Wordmark({ compact = false }: { compact?: boolean }) {
       <Logo className={compact ? 'size-8' : 'size-11'} />
       <span>
         <p className="font-serif text-3xl leading-none text-[var(--cream)]">Films</p>
-        {!compact && <p className="mt-1 text-xs tracking-[0.22em] text-[var(--accent)] uppercase">Sala</p>}
+        {!compact && <p className="mt-0.5 text-xs text-[var(--accent)]">Sala</p>}
       </span>
     </Link>
   )

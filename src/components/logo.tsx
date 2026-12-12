@@ -19,8 +19,8 @@ export function Logo({ className = 'size-9' }: { className?: string }) {
         </mask>
       </defs>
       <rect width="100" height="100" fill="var(--accent)" mask={`url(#${mask})`} />
-      <ellipse cx="40" cy="54" rx="5.2" ry="7.6" fill="#0c0b0a" />
-      <ellipse cx="60" cy="54" rx="5.2" ry="7.6" fill="#0c0b0a" />
+      <ellipse cx="40" cy="54" rx="5.2" ry="7.6" fill="var(--sala)" />
+      <ellipse cx="60" cy="54" rx="5.2" ry="7.6" fill="var(--sala)" />
     </svg>
   )
 }

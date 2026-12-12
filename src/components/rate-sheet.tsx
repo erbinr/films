@@ -60,7 +60,7 @@ export function RateSheet({
         className="top-auto bottom-0 left-1/2 max-h-[90dvh] w-full max-w-lg -translate-x-1/2 translate-y-0 rounded-b-none sm:max-w-lg"
         style={{
           touchAction: 'none',
-          background: `radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--accent) ${Math.round(10 + tone * 62)}%, transparent), #141210 68%)`,
+          background: `radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--accent) ${Math.round(10 + tone * 62)}%, transparent), var(--butaca) 68%)`,
         }}
       >
         <DialogHeader>

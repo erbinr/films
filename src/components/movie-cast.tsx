@@ -6,9 +6,9 @@ export function MovieCast({ members }: { members: CastMember[] }) {
   return (
     <section className="mt-8">
       <h2 className="font-serif text-2xl">Reparto</h2>
-      <ul className="mt-4 grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-6">
+      <ul className="-mx-3 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:grid sm:grid-cols-6 sm:gap-y-5 sm:overflow-visible sm:px-0">
         {members.map((person) => (
-          <li key={`${person.tmdb_id}-${person.order}-${person.name}`} className="min-w-0">
+          <li key={`${person.tmdb_id}-${person.order}-${person.name}`} className="w-28 min-w-0 shrink-0 snap-start sm:w-auto">
             <Portrait person={person} />
             <p className="mt-2 truncate text-sm leading-tight font-medium text-[var(--cream)]">{person.name}</p>
             {person.character && (
@@ -37,7 +37,7 @@ function Portrait({ person }: { person: CastMember }) {
           onError={() => setFailed(true)}
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_30%_15%,rgba(228,192,122,0.35),transparent_42%),linear-gradient(165deg,#2a2118,#0c0b0a)]">
+        <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_30%_15%,rgba(228,192,122,0.35),transparent_42%),linear-gradient(165deg,var(--butaca),var(--sala))]">
           <span className="font-serif text-2xl text-[var(--cream)]">{initials(person.name)}</span>
         </div>
       )}

@@ -56,8 +56,8 @@ export function AvailabilityAlerts() {
         {unread > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-[var(--accent)]" />}
       </button>
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-80 rounded-xl border border-border bg-[#141210] p-3 shadow-2xl">
-          <p className="text-xs tracking-wide text-muted-foreground uppercase">Cambios en tu país</p>
+        <div className="absolute right-0 z-40 mt-2 w-80 rounded-xl border border-border bg-[var(--butaca)] p-3 shadow-2xl">
+          <p className="text-sm font-medium text-[var(--cream)]">Cambios en tu país</p>
           <p className="mt-1 text-xs text-muted-foreground">
             No hay fecha de salida anticipada; «Ya no está» aparece en cuanto desaparece de TMDB.
           </p>

@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { BookmarkIcon, CheckIcon, EyeOffIcon, PlusIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { BookmarkIcon, CheckIcon, EllipsisIcon, EyeOffIcon, PlusIcon, StarIcon } from 'lucide-react'
+import { DropdownMenu } from 'radix-ui'
 import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
 import { useCompanions } from '@/catalog/use-companions'
@@ -39,17 +40,7 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
 
   return (
     <>
-      <div className={cn('flex flex-wrap gap-2', compact && 'gap-1.5')}>
-        <Button
-          type="button"
-          variant={status?.status === 'watched' ? 'default' : 'outline'}
-          className="h-11"
-          aria-pressed={status?.status === 'watched'}
-          onClick={() => requireUser(() => setRateOpen(true))}
-        >
-          <CheckIcon />
-          Vista
-        </Button>
+      <div className={cn('flex flex-wrap items-center gap-2', compact && 'gap-1.5')}>
         <Button
           type="button"
           variant={status?.status === 'watchlist' ? 'default' : 'outline'}
@@ -62,31 +53,49 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
         </Button>
         <Button
           type="button"
-          variant={status?.status === 'not_interested' ? 'default' : 'outline'}
+          variant={status?.status === 'watched' ? 'default' : 'outline'}
           className="h-11"
-          aria-pressed={status?.status === 'not_interested'}
-          onClick={() =>
-            requireUser(() => {
-              if (status?.status === 'not_interested') {
-                void catalog.setStatus(movieId, null)
-                return
-              }
-              void catalog.setStatus(movieId, 'not_interested')
-            })
-          }
+          aria-pressed={status?.status === 'watched'}
+          onClick={() => requireUser(() => setRateOpen(true))}
         >
-          <EyeOffIcon />
-          {compact ? 'Ocultar' : 'No me interesa'}
+          <CheckIcon />
+          {status?.status === 'watched' && status.rating != null ? `Vista, ${status.rating}/10` : 'Vista'}
         </Button>
-        {status?.status === 'watched' && (
-          <Button type="button" variant="secondary" className="h-11" onClick={() => setRateOpen(true)}>
-            Tu nota {status.rating ?? '—'}/10
-          </Button>
-        )}
-        <Button type="button" variant="secondary" className="h-11" onClick={() => requireUser(() => setOpen(true))}>
-          <PlusIcon />
-          {compact ? 'Lista' : 'Añadir a lista'}
-        </Button>
+        <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Trigger asChild>
+            <Button type="button" variant="ghost" className="h-11 w-11 px-0" aria-label="Más acciones">
+              <EllipsisIcon />
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              align="start"
+              sideOffset={6}
+              className="z-50 min-w-52 rounded-xl border border-border bg-[var(--butaca)] p-1 text-sm shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0"
+            >
+              {status?.status === 'watched' && (
+                <MenuItem onSelect={() => setRateOpen(true)}>
+                  <StarIcon className="size-4" />
+                  Cambiar tu nota
+                </MenuItem>
+              )}
+              <MenuItem onSelect={() => requireUser(() => setOpen(true))}>
+                <PlusIcon className="size-4" />
+                Añadir a una lista
+              </MenuItem>
+              <MenuItem
+                onSelect={() =>
+                  requireUser(() => {
+                    void catalog.setStatus(movieId, status?.status === 'not_interested' ? null : 'not_interested')
+                  })
+                }
+              >
+                <EyeOffIcon className="size-4" />
+                {status?.status === 'not_interested' ? 'Volver a mostrarla' : 'No me interesa'}
+              </MenuItem>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
@@ -159,5 +168,16 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
       />
       <SignInPrompt open={needLogin} onOpenChange={setNeedLogin} />
     </>
+  )
+}
+
+function MenuItem({ children, onSelect }: { children: ReactNode; onSelect: () => void }) {
+  return (
+    <DropdownMenu.Item
+      onSelect={onSelect}
+      className="flex min-h-11 cursor-default items-center gap-2 rounded-lg px-3 text-[var(--cream)] outline-none data-[highlighted]:bg-white/8"
+    >
+      {children}
+    </DropdownMenu.Item>
   )
 }

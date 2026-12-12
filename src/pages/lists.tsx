@@ -106,7 +106,7 @@ export function ListDetailPage() {
 
   return (
     <div className="px-3 py-4 md:px-10 md:py-6">
-      <p className="text-xs tracking-[0.2em] text-[var(--gold)] uppercase">Lista</p>
+      <p className="text-sm text-[var(--gold)]">Lista</p>
       <h1 className="mt-2 font-serif text-4xl">{list.name}</h1>
       {list.description && <p className="mt-2 max-w-xl text-muted-foreground">{list.description}</p>}
       <div className="mt-4 flex gap-4 text-sm">
