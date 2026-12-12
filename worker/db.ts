@@ -473,6 +473,31 @@ export async function listFillCandidates(
   return { movies, total: total ?? movies.length }
 }
 
+/**
+ * Marca como tocadas fichas que fallan siempre (p. ej. 404 en TMDB): el trigger films_movies_touch_updated_at
+ * les pone updated_at = now() y pasan al final de la cola, así no bloquean a las demás. Un solo PATCH.
+ */
+export async function touchMovies(env: FilmsEnv, ids: string[], meter?: Meter): Promise<void> {
+  if (ids.length === 0) return
+  await rest(
+    env,
+    `films_movies?id=in.(${ids.join(',')})`,
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ updated_at: new Date().toISOString() }),
+    },
+    meter,
+  )
+}
+
+/** De esos ids, los que siguen existiendo en films_movies. */
+export async function existingMovieIds(env: FilmsEnv, ids: string[], meter?: Meter): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await rest<{ id: string }[]>(env, `films_movies?select=id&id=in.(${ids.join(',')})`, { method: 'GET' }, meter)
+  return new Set((rows ?? []).map((row) => row.id))
+}
+
 export type FillRow = { id: string; tmdb_id: number | null; title: string; country_code: string | null; metascore: number | null }
 
 /** Un POST por tanda que solo toca country_code y metascore (title y tmdb_id van porque title es NOT NULL). */

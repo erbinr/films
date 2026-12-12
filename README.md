@@ -147,7 +147,9 @@ curl -sS -X POST https://films.erbinr.com/api/admin/refresh \
   -d '{"older_than_days":7,"limit":15}'
 ```
 
-Responde `processed`, `failed`, `remaining`, `subrequests`, `rate_limited` y el detalle por película (`status`: `upserted`, `error` o `skipped`). Si `remaining` es mayor que 0, vuelve a llamar; si `processed` es 0 y `rate_limited` es `true`, espera un poco. Una ficha que siempre falla (p. ej. 404 en TMDB) se queda en la cola y cuenta en `remaining`.
+Responde `processed`, `failed`, `requeued`, `remaining`, `subrequests` (incluye el cerrojo) y `rate_limited`, más el detalle por película (`status`: `upserted`, `error` o `skipped`). Si `remaining` es mayor que 0, vuelve a llamar; si `processed` es 0 y `rate_limited` es `true`, espera un poco. Una ficha que da 404 en TMDB se marca como tocada (`updated_at`) y pasa al final de la cola, así no bloquea a las demás; vuelve a probarse en el siguiente ciclo. Otros errores (p. ej. un 401 por token mal) no la sacan de la cola.
+
+Usa el mismo cerrojo que el cron (una fila `running` de `weekly_refresh` en `films_job_runs`, con `period_key` `manual-…`): si el cron u otra llamada están refrescando, responde 409 y no se pisan.
 
 Modo relleno de país y Metascore (solo fichas con `country_code` o `metascore` vacíos; no toca nada más):
 
@@ -158,7 +160,7 @@ curl -sS -X POST https://films.erbinr.com/api/admin/refresh \
   -d '{"fill":"country_metascore","limit":20}'
 ```
 
-Por película: TMDB `/movie/{id}` sin append solo si falta el país, y OMDb por `imdb_id` solo si falta el Metascore. Un solo POST por tanda (`on_conflict=id`, `columns=id,tmdb_id,title,country_code,metascore`). Responde `processed`, `country_filled`, `metascore_filled`, `remaining`, `next_after`, `subrequests` y `rate_limited`. Para seguir, repite la llamada con `"after": "<next_after>"` hasta que `remaining` sea 0: el cursor evita repetir las fichas que no se pueden completar.
+Por película: TMDB `/movie/{id}` sin append solo si falta el país, y OMDb por `imdb_id` solo si falta el Metascore. Antes de escribir comprueba qué ids siguen existiendo (el upsert por `id` crearía una fila si se hubiera borrado entre medias). Un solo POST por tanda (`on_conflict=id`, `columns=id,tmdb_id,title,country_code,metascore`). Responde `processed`, `country_filled`, `metascore_filled`, `remaining`, `next_after`, `subrequests` y `rate_limited`. Para seguir, repite la llamada con `"after": "<next_after>"` hasta que `remaining` sea 0: el cursor evita repetir las fichas que no se pueden completar.
 
 Señales de las cuentas (vistas con nota, para ver, no me interesa y listas), solo con el token de ingestión:
 
@@ -248,6 +250,6 @@ Un solo cron `*/10 * * * *`. En cada tick, `worker/dispatch.ts` decide qué toca
 - Cerrojo: una fila `running` por trabajo (índice único parcial). Caduca a los 15 minutos y cuenta como intento fallido.
 - Reintentos: espera de 20 minutos tras un error y máximo 3 intentos por periodo.
 - Como mucho un trabajo pesado por tick; si toca uno, el cinema espera al siguiente tick (el plan Free corta a 50 subrequests por invocación).
-- El refresco semanal va por tandas de 15: cada tanda queda `partial`, separadas al menos 5 minutos (en la práctica, una por tick de 10 minutos), hasta que `remaining` llega a 0 y entonces `ok`. Una tanda gasta ~41 subrequests contando las 4 del propio despachador; 128 fichas salen en ~9 tandas (~1,5 h). Mientras dura, el cartel del cine espera.
+- El refresco semanal va por tandas de 15: cada tanda queda `partial`, separadas al menos 5 minutos (en la práctica, una por tick de 10 minutos), hasta que `remaining` llega a 0 y entonces `ok`. Las llamadas del despachador a `films_job_runs` (caducar cerrojos, leer ejecuciones, cerrojo y cierre) cuentan en el mismo presupuesto que la tanda: ~41 subrequests por tick; 128 fichas salen en ~9 tandas (~1,5 h). Mientras dura, el cartel del cine espera.
 - Domingo (cartel NOS), viernes y sábado (sugerencias) se deciden por el día del periodo, no por la hora a la que corra el tick.
 - `GET /api/admin/jobs?limit=50` (con `Authorization: Bearer INGEST_TOKEN`) devuelve las últimas ejecuciones.

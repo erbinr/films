@@ -1,6 +1,6 @@
 import { backfillMainCast } from './cast-backfill'
 import { advanceCinema } from './cinema'
-import { Budget, SUBREQUEST_LIMIT, SUBREQUEST_TARGET } from './budget'
+import { Budget, type Meter } from './budget'
 import type { FilmsEnv } from './db'
 import { refreshStale, type RefreshSummary } from './ingest'
 import { supabaseJobStore, type JobStore } from './job-runs'
@@ -19,14 +19,11 @@ import {
 export const WEEKLY_STALE_DAYS = 6
 export const WEEKLY_BATCH = 15
 /**
- * Llamadas a films_job_runs que hace el despachador en un tick pesado (expireStale, relevantRuns, start, finish).
- * Comparten la invocación con el refresco, así que se descuentan de su presupuesto.
+ * Las llamadas del despachador a films_job_runs (caducar cerrojos, leer ejecuciones, cerrojo, cierre) comparten
+ * invocación con el trabajo pesado: se cuentan en el mismo Budget. Pueden pasar del objetivo, nunca del límite duro.
  */
-export const DISPATCH_OVERHEAD_CALLS = 4
-
-/** Presupuesto del trabajo pesado de un tick: el de la invocación menos lo que gasta el propio despachador. */
-export function heavyBudget(): Budget {
-  return new Budget({ limit: SUBREQUEST_LIMIT - DISPATCH_OVERHEAD_CALLS, target: SUBREQUEST_TARGET - DISPATCH_OVERHEAD_CALLS })
+export function dispatcherMeter(budget: Budget): Meter {
+  return { spend: () => budget.spendHard() }
 }
 
 export type HeavyOutcome = { status: 'ok' | 'partial'; details?: Record<string, unknown> }
@@ -186,7 +183,7 @@ export type DispatchEnv = FilmsEnv &
     OMDB_API_KEY?: string
   }
 
-export function realHandlers(env: DispatchEnv): Handlers {
+export function realHandlers(env: DispatchEnv, budget: Budget = new Budget()): Handlers {
   return {
     async cinema() {
       const progress = await advanceCinema(env)
@@ -209,8 +206,13 @@ export function realHandlers(env: DispatchEnv): Handlers {
       return { status: 'ok', details }
     },
     async weekly_refresh() {
-      const summary = await refreshStale(env, WEEKLY_STALE_DAYS, WEEKLY_BATCH, { budget: heavyBudget() })
-      return weeklyOutcome(summary)
+      // Deja sitio para cerrar la ejecución en films_job_runs (finish) después de la tanda.
+      const finish = budget.reserve(1, { hard: true })
+      try {
+        return weeklyOutcome(await refreshStale(env, WEEKLY_STALE_DAYS, WEEKLY_BATCH, { budget }))
+      } finally {
+        finish?.release()
+      }
     },
     async purge(cutoff) {
       const deleted = await supabaseJobStore(env).purgeBefore(cutoff)
@@ -224,7 +226,8 @@ export function realHandlers(env: DispatchEnv): Handlers {
  * Si todas las intentadas fallaron, es un error (reintento a los 20 min). Una tanda cortada por límite sin nada hecho es partial.
  */
 export function weeklyOutcome(summary: RefreshSummary): HeavyOutcome {
-  if (summary.failed > 0 && summary.processed === 0 && !summary.rate_limited) {
+  // Si todo lo intentado falló y no fue solo por 404 (que ya salen de la cola), es un error de verdad.
+  if (summary.failed > (summary.requeued ?? 0) && summary.processed === 0 && !summary.rate_limited) {
     const first = summary.results.find((item) => item.status === 'error')
     throw new Error(`Todas las fichas fallaron (${summary.failed}): ${first?.error ?? 'sin detalle'}`)
   }
@@ -234,6 +237,7 @@ export function weeklyOutcome(summary: RefreshSummary): HeavyOutcome {
       checked: summary.results.length,
       processed: summary.processed,
       failed: summary.failed,
+      requeued: summary.requeued ?? 0,
       remaining: summary.remaining,
       subrequests: summary.subrequests,
       rate_limited: summary.rate_limited,
@@ -247,13 +251,35 @@ export async function runScheduled(env: DispatchEnv, now = new Date()): Promise<
     console.error(JSON.stringify({ message: 'dispatcher skipped', error: 'missing secrets' }))
     return null
   }
+  // Un solo presupuesto por invocación: despachador + trabajo pesado.
+  const budget = new Budget()
   return runTick(
     {
-      store: supabaseJobStore(env),
-      handlers: realHandlers(env),
+      store: supabaseJobStore(env, dispatcherMeter(budget)),
+      handlers: realHandlers(env, budget),
       log: (entry) => console.log(JSON.stringify({ at: now.toISOString(), ...entry })),
     },
     now,
   )
 }
 
+
+export type RefreshLock = { id: string; store: JobStore; startedMs: number }
+
+/**
+ * Cerrojo del despachador para las llamadas manuales a /api/admin/refresh: una fila running de weekly_refresh
+ * con un period_key propio. Si el cron (u otra llamada) está refrescando, no se solapan y no se pisa el diff.
+ * Las dos llamadas a films_job_runs cuentan en `budget`. null si está ocupado.
+ */
+export async function acquireRefreshLock(env: FilmsEnv, budget: Budget, kind: string, now = new Date()): Promise<RefreshLock | null> {
+  const store = supabaseJobStore(env, dispatcherMeter(budget))
+  const id = await store.start('weekly_refresh', `manual-${kind}-${now.toISOString()}`, now)
+  return id ? { id, store, startedMs: now.getTime() } : null
+}
+
+export async function releaseRefreshLock(
+  lock: RefreshLock,
+  patch: { status: 'ok' | 'partial' | 'error'; error?: string; details?: Record<string, unknown> | null },
+): Promise<void> {
+  await finish(lock.store, Date.now, lock.id, lock.startedMs, patch)
+}

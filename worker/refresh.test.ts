@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Budget } from './budget'
-import { heavyBudget, DISPATCH_OVERHEAD_CALLS, WEEKLY_BATCH } from './dispatch'
+import { acquireRefreshLock, realHandlers, releaseRefreshLock } from './dispatch'
 import { fillCountryMetascore, ingestMovies, refreshStale } from './ingest'
 
 // Backend falso: TMDB, OMDb y PostgREST en memoria, contando cada petición como haría Cloudflare.
@@ -20,6 +20,7 @@ class FakeWorld {
   tmdbStatus = new Map<number, number>()
   tmdbRetryAfter: string | undefined
   countries = ['PT']
+  runs: Array<{ id: string; job: string; status: string; period_key?: string }> = []
 
   addMovie(n: number, extra: Record<string, unknown> = {}) {
     this.movies.push({
@@ -75,6 +76,15 @@ class FakeWorld {
   private rest(method: string, url: URL, body: unknown, headers: Headers): Response {
     const table = url.pathname.replace('/rest/v1/', '')
     if (table === 'films_region_sync') return json(this.countries.map((country) => ({ country })))
+    if (table === 'films_movies' && method === 'GET' && url.searchParams.get('select') === 'id') {
+      const ids = (url.searchParams.get('id') ?? '').replace(/^in\.\(|\)$/g, '').split(',')
+      return json(this.movies.filter((row) => ids.includes(String(row.id))).map((row) => ({ id: row.id })))
+    }
+    if (table === 'films_movies' && method === 'PATCH') {
+      const ids = (url.searchParams.get('id') ?? '').replace(/^in\.\(|\)$/g, '').split(',')
+      for (const row of this.movies) if (ids.includes(String(row.id))) row.updated_at = '2026-12-12' // trigger touch_updated_at
+      return new Response(null, { status: 204 })
+    }
     if (table === 'films_movies' && method === 'GET') {
       const limit = Number(url.searchParams.get('limit') ?? 1000)
       const or = url.searchParams.get('or') ?? ''
@@ -137,6 +147,21 @@ class FakeWorld {
       return new Response(null, { status: 201 })
     }
     if (table === 'films_provider_names') return new Response(null, { status: 201 })
+    if (table === 'films_job_runs' && method === 'POST') {
+      const row = body as { job: string; status: string }
+      if (this.runs.some((run) => run.job === row.job && run.status === 'running')) {
+        return new Response('{"code":"23505"}', { status: 409 }) // films_job_runs_one_running_idx
+      }
+      const id = `run${this.runs.length + 1}`
+      this.runs.push({ id, ...(body as object) } as { id: string; job: string; status: string })
+      return json([{ id }])
+    }
+    if (table === 'films_job_runs' && method === 'PATCH') {
+      const id = url.searchParams.get('id')?.replace('eq.', '')
+      const run = this.runs.find((item) => item.id === id)
+      if (run) Object.assign(run, body)
+      return new Response(null, { status: 204 })
+    }
     throw new Error(`ruta inesperada ${method} ${table}`)
   }
 
@@ -163,15 +188,16 @@ afterEach(() => {
 describe('refresco por tandas', () => {
   it('15 fichas en una pasada del cron: 2 llamadas por película y ≤ 42 subrequests contando el despachador', async () => {
     for (let n = 1; n <= 20; n += 1) world.addMovie(n)
-    const summary = await refreshStale(env, 6, WEEKLY_BATCH, { budget: heavyBudget(), ...noSleep })
-    expect(summary.processed).toBe(15)
-    expect(summary.remaining).toBe(5)
-    expect(summary.rate_limited).toBe(false)
+    // El tick ya gastó expireStale, relevantRuns y start en el mismo presupuesto; el handler aparta el finish.
+    const budget = new Budget()
+    for (let i = 0; i < 3; i += 1) budget.spendHard()
+    const outcome = await realHandlers({ ...env, VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '', VAPID_SUBJECT: '' } as never, budget).weekly_refresh()
+    expect(outcome).toMatchObject({ status: 'partial', details: { processed: 15, remaining: 5, rate_limited: false, subrequests: 37 } })
     expect(world.count('api.themoviedb.org')).toBe(15)
     expect(world.count('www.omdbapi.com')).toBe(15)
-    expect(summary.subrequests).toBe(world.calls.length)
-    expect(summary.subrequests).toBe(37) // 1 lectura + 1 países + 30 + 5 escrituras (sin borrados)
-    expect(summary.subrequests + DISPATCH_OVERHEAD_CALLS).toBeLessThanOrEqual(42)
+    expect(budget.used).toBe(3 + world.calls.length)
+    budget.spendHard() // finish
+    expect(budget.used).toBeLessThanOrEqual(42)
     const moviePosts = world.calls.filter((call) => call.method === 'POST' && call.url.pathname.endsWith('films_movies'))
     expect(moviePosts).toHaveLength(1)
     expect(world.calls.filter((call) => call.url.pathname.endsWith('films_region_sync'))).toHaveLength(1)
@@ -272,7 +298,20 @@ describe('refresco por tandas', () => {
     for (let n = 1; n <= 3; n += 1) world.addMovie(n)
     world.tmdbStatus.set(2, 404)
     const summary = await refreshStale(env, 6, 15, noSleep)
-    expect(summary).toMatchObject({ processed: 2, failed: 1, remaining: 1, rate_limited: false })
+    expect(summary).toMatchObject({ processed: 2, failed: 1, requeued: 1, remaining: 0, rate_limited: false })
+    const patch = world.calls.filter((call) => call.method === 'PATCH')
+    expect(patch).toHaveLength(1)
+    expect(patch[0]?.url.searchParams.get('id')).toBe(`in.(${world.movies[1]?.id})`)
+    // Ya no está en cabeza de cola.
+    expect(world.movies[1]?.updated_at).toBe('2026-12-12')
+  })
+
+  it('un 401 (token mal) no saca las fichas de la cola', async () => {
+    world.addMovie(1)
+    world.tmdbStatus.set(1, 401)
+    const summary = await refreshStale(env, 6, 15, noSleep)
+    expect(summary).toMatchObject({ processed: 0, failed: 1, requeued: 0, remaining: 1 })
+    expect(world.calls.some((call) => call.method === 'PATCH')).toBe(false)
   })
 
   it('sin fichas viejas solo gasta la lectura', async () => {
@@ -307,6 +346,7 @@ describe('modo relleno country_metascore', () => {
     expect(tmdb.every((call) => !call.url.searchParams.has('append_to_response'))).toBe(true)
     const writes = world.calls.filter((call) => call.method === 'POST')
     expect(writes).toHaveLength(1)
+    expect(world.calls.filter((call) => call.method === 'GET' && call.url.searchParams.get('select') === 'id')).toHaveLength(1)
     expect(writes[0]?.url.searchParams.get('on_conflict')).toBe('id')
     expect(writes[0]?.url.searchParams.get('columns')).toBe('id,tmdb_id,title,country_code,metascore')
     for (const row of (writes[0]?.body ?? []) as object[]) expect(Object.keys(row).sort()).toEqual(['country_code', 'id', 'metascore', 'title', 'tmdb_id'])
@@ -319,6 +359,21 @@ describe('modo relleno country_metascore', () => {
     expect(summary.subrequests).toBe(world.calls.length)
   })
 
+  it('no crea filas: si una ficha se borró entre la lectura y la escritura, no va en el upsert', async () => {
+    world.addMovie(1, { country_code: null })
+    world.addMovie(2, { country_code: null })
+    const original = world.fetch
+    vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.searchParams.get('select') === 'id') world.movies = world.movies.filter((m) => m.tmdb_id !== 2) // borrada justo antes
+      return original(input, init)
+    })
+    await fillCountryMetascore(env, 20, null, noSleep)
+    const post = world.calls.find((call) => call.method === 'POST')
+    expect(((post?.body ?? []) as Array<{ tmdb_id: number }>).map((row) => row.tmdb_id)).toEqual([1])
+    expect(world.movies).toHaveLength(1)
+  })
+
   it('el cursor avanza aunque una ficha no se pueda completar, así el cliente no da vueltas', async () => {
     world.addMovie(1, { metascore: null, imdb_id: null }) // sin imdb_id: no hay a quién preguntar
     world.addMovie(2, { metascore: null })
@@ -326,5 +381,24 @@ describe('modo relleno country_metascore', () => {
     expect(first).toMatchObject({ processed: 1, metascore_filled: 0, remaining: 1 })
     const second = await fillCountryMetascore(env, 1, first.next_after, noSleep)
     expect(second).toMatchObject({ processed: 1, metascore_filled: 1, remaining: 0 })
+  })
+})
+
+describe('cerrojo de /api/admin/refresh', () => {
+  it('usa el mismo cerrojo que el cron: si hay un refresco en marcha no entra, y al acabar lo libera', async () => {
+    world.runs.push({ id: 'cron', job: 'weekly_refresh', status: 'running', period_key: '2026-W50' })
+    const budget = new Budget()
+    expect(await acquireRefreshLock(env, budget, 'refresh')).toBeNull()
+    world.runs[0]!.status = 'partial'
+    const lock = await acquireRefreshLock(env, budget, 'refresh')
+    expect(lock).not.toBeNull()
+    expect(world.runs[1]).toMatchObject({ job: 'weekly_refresh', status: 'running' })
+    expect(world.runs[1]?.period_key).toMatch(/^manual-refresh-/)
+    // Mientras dura, otra llamada (o el cron) no entra.
+    expect(await acquireRefreshLock(env, budget, 'fill')).toBeNull()
+    await releaseRefreshLock(lock!, { status: 'ok' })
+    expect(world.runs[1]?.status).toBe('ok')
+    // Las llamadas a films_job_runs cuentan en el presupuesto.
+    expect(budget.used).toBe(world.calls.length)
   })
 })

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import { Budget } from './budget'
 import {
-  DISPATCH_OVERHEAD_CALLS,
   WEEKLY_BATCH,
-  heavyBudget,
+  dispatcherMeter,
   runTick,
   weeklyOutcome,
   type CinemaOutcome,
@@ -292,17 +292,25 @@ describe('refresco semanal: tanda y presupuesto', () => {
     ...patch,
   })
 
-  it('tandas de 15 y presupuesto que descuenta lo que gasta el propio despachador', () => {
+  it('tandas de 15; las llamadas del despachador cuentan en el mismo presupuesto y nunca pasan del límite duro', () => {
     expect(WEEKLY_BATCH).toBe(15)
-    const budget = heavyBudget()
-    expect(budget.limit).toBe(50 - DISPATCH_OVERHEAD_CALLS)
-    expect(budget.target).toBe(42 - DISPATCH_OVERHEAD_CALLS)
+    const budget = new Budget({ limit: 3, target: 1 })
+    const meter = dispatcherMeter(budget)
+    meter.spend()
+    meter.spend() // por encima del objetivo: el cierre de la ejecución tiene que poder escribirse
+    meter.spend()
+    expect(budget.used).toBe(3)
+    expect(() => meter.spend()).toThrow()
   })
 
   it('partial mientras quede cola y ok cuando remaining llega a 0, sin segunda consulta', () => {
     expect(weeklyOutcome(summary({ processed: 15, remaining: 98, results: Array(15).fill(result('upserted')) })).status).toBe('partial')
     const done = weeklyOutcome(summary({ processed: 8, remaining: 0, results: Array(8).fill(result('upserted')) }))
     expect(done).toMatchObject({ status: 'ok', details: { processed: 8, remaining: 0, more: false } })
+  })
+
+  it('si todas las intentadas dieron 404, ya salieron de la cola: no es un error', () => {
+    expect(weeklyOutcome(summary({ failed: 2, requeued: 2, remaining: 0, results: [result('error'), result('error')] })).status).toBe('ok')
   })
 
   it('si todas fallan es un error (reintento a los 20 min); si TMDB limitó, es partial', () => {

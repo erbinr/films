@@ -2,8 +2,9 @@ import { tokenMatches, readBearer } from './auth'
 import { advanceCinema, readCinemaPublic } from './cinema'
 import { addCatalogMovie, RateLimitError, searchCatalogExternal } from './catalog-add'
 import { backfillMainCast } from './cast-backfill'
-import { runScheduled } from './dispatch'
 import { lastRuns } from './job-runs'
+import { Budget } from './budget'
+import { acquireRefreshLock, releaseRefreshLock, runScheduled, type RefreshLock } from './dispatch'
 import { fillCountryMetascore, ingestMovies, refreshStale } from './ingest'
 import { sendTestNotification } from './notify'
 import { normalizeRegionCode, syncRegion } from './region'
@@ -167,24 +168,37 @@ async function handleRefresh(request: Request, env: SecretEnv): Promise<Response
   if ('error' in parsedJson) return json({ error: parsedJson.error }, 400)
   const parsed = parseRefreshBody(parsedJson.value)
   if ('error' in parsed) return json({ error: parsed.error }, 400)
+  const budget = new Budget()
+  let lock: RefreshLock | null = null
   try {
+    lock = await acquireRefreshLock(env, budget, parsed.mode)
+    if (!lock) return json({ error: 'Ya hay un refresco en marcha (cron u otra llamada). Prueba en unos minutos.', locked: true }, 409)
+    // El cierre del cerrojo (finish) también cuenta: se aparta antes de empezar.
+    const finish = budget.reserve(1, { hard: true })
     if (parsed.mode === 'fill') {
-      const summary = await fillCountryMetascore(env, parsed.limit, parsed.after)
+      const summary = await fillCountryMetascore(env, parsed.limit, parsed.after, { budget })
+      finish?.release()
+      await releaseRefreshLock(lock, { status: summary.remaining === 0 ? 'ok' : 'partial', details: { ...summary } })
       console.log(JSON.stringify({ message: 'refresh fill', ...summary }))
-      return json({ ok: summary.failed === 0 && !summary.rate_limited, ...summary })
+      return json({ ok: summary.failed === 0 && !summary.rate_limited, ...summary, subrequests: budget.used })
     }
-    const summary = await refreshStale(env, parsed.days, parsed.limit)
+    const summary = await refreshStale(env, parsed.days, parsed.limit, { budget })
+    finish?.release()
     const { results, ...counts } = summary
+    await releaseRefreshLock(lock, { status: summary.remaining === 0 ? 'ok' : 'partial', details: { manual: true, ...counts } })
     console.log(JSON.stringify({ message: 'refresh', older_than_days: parsed.days, limit: parsed.limit, ...counts }))
     return json({
       ok: summary.failed === 0 && !summary.rate_limited,
       older_than_days: parsed.days,
       checked: results.length,
       ...counts,
+      subrequests: budget.used,
       results,
     })
   } catch (error) {
-    console.error(JSON.stringify({ message: 'refresh failed', error: error instanceof Error ? error.message : 'unknown' }))
+    const message = error instanceof Error ? error.message : 'unknown'
+    if (lock) await releaseRefreshLock(lock, { status: 'error', error: message.slice(0, 500) })
+    console.error(JSON.stringify({ message: 'refresh failed', error: message }))
     return json({ error: 'No se pudo refrescar el catálogo.' }, 502)
   }
 }

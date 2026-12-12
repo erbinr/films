@@ -1,5 +1,6 @@
 import { Budget, BudgetExhaustedError, delay, RateLimitedError, type Meter, type Reservation } from './budget'
 import {
+  existingMovieIds,
   listFillCandidates,
   listStaleMovies,
   listSyncedCountries,
@@ -7,6 +8,7 @@ import {
   saveFillRows,
   saveSuggestions,
   syncAvailability,
+  touchMovies,
   upsertMovies,
   type FillRow,
   type FilmsEnv,
@@ -54,7 +56,11 @@ export type RunOptions = {
   sleep?: (ms: number) => Promise<void>
 }
 
-type Outcome<R> = { kind: 'done'; value: R } | { kind: 'error'; error: string } | { kind: 'skipped'; error: string }
+/** permanent: fallo que no se arregla reintentando (TMDB 404: la ficha ya no existe allí). */
+type Outcome<R> =
+  | { kind: 'done'; value: R }
+  | { kind: 'error'; error: string; permanent: boolean }
+  | { kind: 'skipped'; error: string }
 
 /**
  * Recorre `items` con concurrencia limitada sin pasarse del presupuesto: antes de empezar cada uno reserva
@@ -72,12 +78,14 @@ export async function runWithinBudget<T, R>(
   const sleep = options.sleep ?? delay
   const outcomes: Outcome<R>[] = items.map(() => ({ kind: 'skipped', error: 'Sin presupuesto en esta pasada.' }))
   let cursor = 0
+  // stopped: no empezar más. halted: un servicio limitó, ni siquiera lo ya reservado sigue.
   let stopped = false
+  let halted = false
   let rateLimited = false
   let budgetCut = false
   const worker = async () => {
     let first = true
-    while (!stopped && cursor < items.length) {
+    while (!stopped && !halted && cursor < items.length) {
       const index = cursor
       const item = items[index] as T
       const reservation: Reservation | null = budget.reserve(callsFor(item))
@@ -90,16 +98,17 @@ export async function runWithinBudget<T, R>(
       try {
         if (!first && gap > 0) await sleep(gap)
         first = false
-        if (stopped) continue
+        if (halted) continue
         outcomes[index] = { kind: 'done', value: await fn(item, reservation) }
       } catch (error) {
         if (error instanceof RateLimitedError || error instanceof BudgetExhaustedError) {
           stopped = true
+          if (error instanceof RateLimitedError) halted = true
           if (error instanceof RateLimitedError) rateLimited = true
           else budgetCut = true
           outcomes[index] = { kind: 'skipped', error: error.message }
         } else {
-          outcomes[index] = { kind: 'error', error: errorMessage(error) }
+          outcomes[index] = { kind: 'error', error: errorMessage(error), permanent: isPermanent(error) }
         }
       } finally {
         reservation.release()
@@ -240,6 +249,8 @@ export type RefreshSummary = {
   failed: number
   /** Fichas viejas que siguen en cola tras esta pasada. Si es > 0, hay que volver a llamar. */
   remaining: number
+  /** Fichas que dieron 404 y se mandaron al final de la cola (updated_at = ahora). */
+  requeued?: number
   /** Subrequests gastadas por esta pasada. */
   subrequests: number
   /** La pasada se cortó porque TMDB/OMDb limitaron o se acabó el presupuesto. */
@@ -278,6 +289,7 @@ export async function refreshStale(
   if (movies.length === 0) {
     return { processed: 0, failed: 0, remaining: total, subrequests: budget.used - startUsed, rate_limited: false, results: [] }
   }
+  // El PATCH de las fichas con 404 (raro) no se aparta: la reserva es hard y puede pasar del objetivo, nunca de 50.
   const writes = budget.reserve(1 + BATCH_WRITE_CALLS, { hard: true })
   if (!writes) {
     return { processed: 0, failed: 0, remaining: total, subrequests: budget.used - startUsed, rate_limited: true, results: [] }
@@ -297,6 +309,10 @@ export async function refreshStale(
       outcome.kind === 'done' ? [{ draft: outcome.value.draft, row: refreshRow(movies[index] as StaleMovie, outcome.value) }] : [],
     )
     const stored = await saveBatch(env, loaded, countries, writes)
+    const requeue = run.outcomes.flatMap((outcome, index) =>
+      outcome.kind === 'error' && outcome.permanent ? [(movies[index] as StaleMovie).id] : [],
+    )
+    await touchMovies(env, requeue, writes)
     const results = movies.map((movie, index): MovieResult => {
       const outcome = run.outcomes[index] as Outcome<Loaded>
       const input = inputs[index] as IngestMovieInput
@@ -310,7 +326,12 @@ export async function refreshStale(
           title: movie.title,
           availability: [],
           suggestion: null,
-          error: outcome.kind === 'done' ? 'Supabase no devolvió la película.' : outcome.error,
+          error:
+            outcome.kind === 'done'
+              ? 'Supabase no devolvió la película.'
+              : outcome.kind === 'error' && outcome.permanent
+                ? `${outcome.error} (pasa al final de la cola)`
+                : outcome.error,
         }
       }
       return {
@@ -328,7 +349,8 @@ export async function refreshStale(
     return {
       processed,
       failed: results.filter((item) => item.status === 'error').length,
-      remaining: Math.max(0, total - processed),
+      remaining: Math.max(0, total - processed - requeue.length),
+      requeued: requeue.length,
       subrequests: budget.used - startUsed,
       rate_limited: run.rateLimited || run.budgetCut,
       results,
@@ -385,7 +407,8 @@ export async function fillCountryMetascore(
     rate_limited: false,
   }
   if (movies.length === 0) return { ...empty, subrequests: budget.used - startUsed }
-  const writes = budget.reserve(1, { hard: true })
+  // Comprobación de que los ids siguen existiendo + el POST.
+  const writes = budget.reserve(2, { hard: true })
   if (!writes) return { ...empty, subrequests: budget.used - startUsed, rate_limited: true }
   const needsCountry = (movie: (typeof movies)[number]) => movie.country_code == null && movie.tmdb_id != null
   const needsMeta = (movie: (typeof movies)[number]) => movie.metascore == null && Boolean(movie.imdb_id) && Boolean(env.OMDB_API_KEY)
@@ -416,7 +439,9 @@ export async function fillCountryMetascore(
       if (gotMeta) metaFilled += 1
       if (gotCountry || gotMeta) rows.push(outcome.value)
     })
-    await saveFillRows(env, rows, writes)
+    // El upsert por id crearía la fila si se hubiera borrado entre la lectura y la escritura: solo van ids que existen.
+    const alive = rows.length > 0 ? await existingMovieIds(env, rows.map((row) => row.id), writes) : new Set<string>()
+    await saveFillRows(env, rows.filter((row) => alive.has(row.id)), writes)
     // El cursor avanza por el tramo inicial terminado (bien o con error): lo cortado se repite en la siguiente llamada.
     let prefix = 0
     while (prefix < movies.length && run.outcomes[prefix]?.kind !== 'skipped') prefix += 1
@@ -434,6 +459,14 @@ export async function fillCountryMetascore(
   } finally {
     writes.release()
   }
+}
+
+/**
+ * Solo un 404 de TMDB cuenta como permanente. Un 401/403 (token mal) u otro error no: si no, un fallo de
+ * configuración daría por refrescado todo el catálogo.
+ */
+export function isPermanent(error: unknown): boolean {
+  return error instanceof TmdbError && error.status === 404
 }
 
 function errorMessage(error: unknown): string {
