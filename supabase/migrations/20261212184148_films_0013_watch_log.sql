@@ -45,6 +45,9 @@ create policy films_watch_events_delete on public.films_watch_events
 for delete to authenticated
 using ((select auth.uid()) = user_id);
 
+-- Los default privileges dan permisos a anon sobre la tabla nueva; se le quitan.
+revoke all on table public.films_watch_events from anon, public;
+
 -- «La vimos juntos» con fecha: marca vista y registra el visionado para los miembros elegidos
 -- que lo permitan, con el mismo session_id. Devuelve a quién se le ha registrado.
 create or replace function public.films_log_watch_together(
