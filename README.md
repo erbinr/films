@@ -203,7 +203,7 @@ La base es el proyecto Supabase compartido «bucky». Reglas para cada migració
 
 ## Diario de visionados (wrapped)
 
-- `20261212190000_films_0013_watch_log.sql`: tabla `films_watch_events` (un visionado = quién, qué película, qué día, casa o cine, y `session_id` compartido si la vieron juntos), `films_log_watch_together` y `films_wrapped(año, 'me' | 'household')`.
+- `20261212184148_films_0013_watch_log.sql`: tabla `films_watch_events` (un visionado = quién, qué película, qué día, casa o cine, y `session_id` compartido si la vieron juntos), `films_log_watch_together` y `films_wrapped(año, 'me' | 'household')`.
 - `films_user_status` sigue siendo el estado actual. Solo se apunta un visionado si al marcar «Vista» queda activa la casilla «La vi hoy» (u otro día). Cambiar la nota no cuenta. Desde Cine, «La vi en el cine» apunta una ida al cine y añade la película al catálogo si aún no está.
 - En `films_wrapped` el hogar es la unión sin duplicados: misma película y mismo día cuentan una vez, también en minutos. Una ida al cine es un día y un cine distintos.
 - Sin conexión, los visionados se guardan en su propia cola (`watch-queue`) con un id generado en el cliente, así reenviarlos no los duplica.
