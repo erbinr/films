@@ -43,7 +43,7 @@ export function Snowfall() {
 export function SnowCap() {
   return (
     <div className="snow-cap" aria-hidden="true">
-      <svg viewBox="0 0 330 8" preserveAspectRatio="none" className="block h-full w-full">
+      <svg viewBox="0 0 310 8" preserveAspectRatio="none" className="block h-full w-full">
         <path
           d="M0 8V5c12-3 22 1 34-1s20-4 33-1 25 2 37-1 21-2 33 1 24 1 36-1 22-3 35 0 23 2 35-1 22-2 34 1 20 1 33-1V8z"
           fill="#f4efe6"
