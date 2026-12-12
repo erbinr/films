@@ -3,6 +3,7 @@ import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
 import { ListasTabs } from '@/components/listas-tabs'
 import { MovieCard } from '@/components/movie-card'
+import { WatchedDiary } from '@/components/watched-diary'
 import { SignInPrompt } from '@/components/sign-in-prompt'
 import { Button } from '@/components/ui/button'
 import { PosterGridSkeleton } from '@/components/skeletons'
@@ -83,10 +84,12 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
           Lo que cualquiera del hogar quiere ver, sin repetir. Desaparece cuando la hayan visto todos.
         </p>
       )}
-      {movies.length === 0 ? (
+      {status === 'watched' && movies.length > 0 ? (
+        <WatchedDiary rows={rows} nameOf={nameOf} shared={household != null} />
+      ) : movies.length === 0 ? (
         <p className="mt-4 max-w-md text-muted-foreground">
           {status === 'watched'
-            ? 'Todavía no has marcado ninguna como vista.'
+            ? 'Todavía no marcaste ninguna como vista.'
             : ours
               ? 'Nadie del hogar tiene nada pendiente. Desde el catálogo, toca el marcalibros de un póster.'
               : 'Para ver está vacía. Desde el catálogo, toca el marcalibros de un póster.'}
@@ -94,7 +97,6 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
       ) : (
         <div className="mt-8 grid grid-cols-3 gap-x-2.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {movies.map((movie) => {
-            const row = catalog.statusFor(movie.id)
             const available = isAvailableInCountry(movie, country)
             return (
               <div key={movie.id} className="space-y-2">
@@ -109,21 +111,6 @@ export function LibraryPage({ status }: { status: WatchStatus }) {
                       .join('. ') || undefined
                   }
                 />
-                {status === 'watched' && row && (
-                  <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                    Vista el
-                    <input
-                      type="date"
-                      value={(row.watched_at ?? row.created_at).slice(0, 10)}
-                      onChange={(event) => {
-                        const day = event.target.value
-                        if (!day) return
-                        void catalog.setWatchedAt(movie.id, `${day}T12:00:00.000Z`)
-                      }}
-                      className="h-10 rounded-lg border border-border bg-card px-2 text-sm text-foreground"
-                    />
-                  </label>
-                )}
               </div>
             )
           })}

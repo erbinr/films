@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { clampRating } from '@/lib/rating'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/auth-context'
 import { usePrefs } from '@/prefs/prefs-context'
@@ -350,7 +351,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       const watch = options.watch ?? null
       const previous = snapshot.statuses
       const current = statusByMovie.get(movieId)
-      const score = Math.min(10, Math.max(1, Math.round(rating)))
+      const score = clampRating(rating)
       const today = todayInLisbon()
       const log = watch ? buildWatchLog({ userId: user.id, movieId, plan: watch, members: together, today }) : null
       // Primera vez que se marca: la fecha de vista es la del visionado. Si ya estaba vista, se conserva la primera.

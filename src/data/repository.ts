@@ -1,4 +1,5 @@
 import { demoCatalog } from '@/data/demo'
+import { asRating } from '@/lib/rating'
 import { asMainCast } from '@/lib/cast'
 import { asNumber, todayInLisbon } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
@@ -384,8 +385,9 @@ function mapMovie(row: MovieRow): MovieDetails {
   }
 }
 
+// La nota llega como numeric: PostgREST puede devolverla como texto. Se normaliza a número en medios puntos.
 function mapStatus(row: UserStatus): UserStatus {
-  return row
+  return { ...row, rating: asRating(row.rating) }
 }
 
 function mapList(row: FilmList): FilmList {
