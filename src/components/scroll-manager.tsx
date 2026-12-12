@@ -14,22 +14,24 @@ export function ScrollManager() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const positions = useRef(new Map<string, ScrollPoint>())
+  const lastPath = useRef<string | null>(null)
 
   useLayoutEffect(() => {
     disableBrowserScrollRestoration()
   }, [])
 
   useLayoutEffect(() => {
-    const action = scrollActionFor(navigationType)
+    const action = scrollActionFor(navigationType, lastPath.current === location.pathname)
+    lastPath.current = location.pathname
     const saved = recalledScroll(positions.current, location.key)
     const point = action === 'restore' && saved ? saved : { x: 0, y: 0 }
-    const cancel = scheduleViewScroll(point.x, point.y)
+    const cancel = action === 'keep' ? () => undefined : scheduleViewScroll(point.x, point.y)
     const key = location.key
     return () => {
       cancel()
       rememberScroll(positions.current, key, readViewScroll())
     }
-  }, [location.key, navigationType])
+  }, [location.key, location.pathname, navigationType])
 
   return null
 }

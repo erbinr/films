@@ -9,26 +9,28 @@ export function MovieTitles({
   title,
 }: {
   movie: Pick<Movie, 'title' | 'original_title' | 'original_language' | 'title_es' | 'title_pt' | 'title_en'>
-  variant: 'hero' | 'page' | 'card' | 'dense' | 'cinema'
+  variant: 'hero' | 'page' | 'ficha' | 'card' | 'dense' | 'cinema'
   title?: ReactNode
 }) {
   const lines = displayTitles(movie)
-  const Tag = variant === 'hero' || variant === 'page' ? 'h1' : variant === 'cinema' ? 'h2' : 'div'
+  const Tag = variant === 'hero' || variant === 'page' || variant === 'ficha' ? 'h1' : variant === 'cinema' ? 'h2' : 'div'
   const heading =
     variant === 'hero'
       ? 'film-title font-serif text-5xl font-semibold leading-[0.95] text-balance text-[var(--cream)] md:text-7xl'
       : variant === 'page'
         ? 'film-title font-serif text-4xl font-semibold leading-tight text-balance md:text-6xl'
-        : variant === 'cinema'
-          ? 'font-serif text-lg leading-tight font-semibold text-balance sm:text-xl'
-          : variant === 'dense'
-            ? 'font-serif text-base leading-snug text-balance'
-            : 'font-serif text-xl leading-tight text-balance'
+        : variant === 'ficha'
+          ? 'film-title font-serif text-2xl leading-[1.1] font-semibold text-balance text-[var(--cream)] md:text-4xl'
+          : variant === 'cinema'
+            ? 'font-serif text-lg leading-tight font-semibold text-balance sm:text-xl'
+            : variant === 'dense'
+              ? 'font-serif text-base leading-snug text-balance'
+              : 'font-serif text-xl leading-tight text-balance'
   return (
     <div>
       <Tag className={heading}>{title ?? lines.primary}</Tag>
       {lines.secondary.length > 0 &&
-        (variant === 'cinema' ? (
+        (variant === 'cinema' || variant === 'ficha' ? (
           <div className="mt-0.5 text-xs leading-snug text-muted-foreground">
             {lines.secondary.map((line) => (
               <p key={line.label}>

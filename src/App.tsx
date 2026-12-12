@@ -17,6 +17,7 @@ const LibraryPage = lazy(() => import('@/pages/library').then((module) => ({ def
 const ListsPage = lazy(() => import('@/pages/lists').then((module) => ({ default: module.ListsPage })))
 const ListDetailPage = lazy(() => import('@/pages/lists').then((module) => ({ default: module.ListDetailPage })))
 const MoviePage = lazy(() => import('@/pages/movie').then((module) => ({ default: module.MoviePage })))
+const PersonPage = lazy(() => import('@/pages/person').then((module) => ({ default: module.PersonPage })))
 const SettingsPage = lazy(() => import('@/pages/settings').then((module) => ({ default: module.SettingsPage })))
 const RecuentoPage = lazy(() => import('@/pages/recuento').then((module) => ({ default: module.RecuentoPage })))
 const LoginPage = lazy(() => import('@/pages/login').then((module) => ({ default: module.LoginPage })))
@@ -39,6 +40,7 @@ export default function App() {
                     <Route path="catalogo" element={<CatalogPage />} />
                     <Route path="cinema" element={<CinemaPage />} />
                     <Route path="pelicula/:id" element={<MoviePage />} />
+                    <Route path="persona/:id" element={<PersonPage />} />
                     <Route path="vistas" element={<LibraryPage status="watched" />} />
                     <Route path="para-ver" element={<LibraryPage status="watchlist" />} />
                     <Route path="listas" element={<ListsPage />} />

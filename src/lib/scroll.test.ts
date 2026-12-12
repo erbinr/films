@@ -13,6 +13,10 @@ describe('scrollActionFor', () => {
     expect(scrollActionFor('REPLACE')).toBe('top')
     expect(scrollActionFor('POP')).toBe('restore')
   })
+  it('al reemplazar la URL en la misma página, deja el scroll donde está', () => {
+    expect(scrollActionFor('REPLACE', true)).toBe('keep')
+    expect(scrollActionFor('PUSH', true)).toBe('top')
+  })
 })
 
 describe('rememberScroll', () => {

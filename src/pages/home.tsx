@@ -8,6 +8,7 @@ import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { PosterReveal } from '@/components/poster-reveal'
 import { PageState } from '@/components/page-state'
 import { HoySkeleton } from '@/components/skeletons'
+import { Synopsis } from '@/components/synopsis'
 import { formatLongDate, todayInLisbon } from '@/lib/format'
 import { readHoyMode } from '@/lib/hoy-mode'
 import { usePrefs } from '@/prefs/prefs-context'
@@ -53,7 +54,8 @@ export function HomePage() {
             </div>
           </HoyFeature>
           <TrailerCta url={current.movie.trailer_url} title={primaryTitle(current.movie)} href={`/pelicula/${current.movie.id}`} />
-          {current.item.reason && <p className="mt-3 text-sm text-pretty text-[var(--pantalla)]/85">{current.item.reason}</p>}
+          {current.item.reason && <p className="mt-4 font-serif text-lg leading-snug text-pretty text-[var(--cream)]">{current.item.reason}</p>}
+          {current.movie.overview && <Synopsis key={current.movie.id} text={current.movie.overview} lines={4} className="mt-3" />}
         </div>
       ) : (
         <section className="py-10">
