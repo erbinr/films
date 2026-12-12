@@ -58,7 +58,7 @@ create or replace function public.films_log_watch_together(
 returns setof uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
   if (select auth.uid()) is null then
@@ -86,6 +86,7 @@ end;
 $$;
 
 revoke all on function public.films_log_watch_together(uuid, date, text, text, uuid, uuid[]) from public;
+revoke execute on function public.films_log_watch_together(uuid, date, text, text, uuid, uuid[]) from anon;
 grant execute on function public.films_log_watch_together(uuid, date, text, text, uuid, uuid[]) to authenticated;
 
 -- Resumen del año. p_scope = 'me' (solo yo) u 'household' (unión del hogar sin duplicados:
@@ -96,7 +97,7 @@ returns jsonb
 language sql
 stable
 security invoker
-set search_path = public
+set search_path = ''
 as $$
   with people as (
     select (select auth.uid()) as user_id
@@ -162,4 +163,7 @@ as $$
 $$;
 
 revoke all on function public.films_wrapped(int, text) from public;
+revoke execute on function public.films_wrapped(int, text) from anon;
 grant execute on function public.films_wrapped(int, text) to authenticated;
+
+notify pgrst, 'reload schema';
