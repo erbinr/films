@@ -1,6 +1,7 @@
 import { createStore, del, get, set } from 'idb-keyval'
 import type { CatalogSnapshot } from '@/lib/types'
 import type { PendingStatus } from '@/lib/status-queue'
+import type { WatchLog } from '@/lib/watch-log'
 
 // IndexedDB propia de Films: el último catálogo para arrancar sin esperar a la red,
 // y la cola de cambios hechos sin conexión.
@@ -8,6 +9,7 @@ const store = typeof indexedDB === 'undefined' ? null : createStore('films', 'of
 
 const SNAPSHOT_VERSION = 1
 const QUEUE_KEY = 'status-queue'
+const WATCH_QUEUE_KEY = 'watch-queue'
 
 type SavedSnapshot = { version: number; savedAt: string; snapshot: CatalogSnapshot }
 
@@ -59,6 +61,26 @@ export async function writeQueue(queue: PendingStatus[]): Promise<void> {
   try {
     if (queue.length === 0) await del(QUEUE_KEY, store)
     else await set(QUEUE_KEY, queue, store)
+  } catch {
+    // nada que hacer
+  }
+}
+
+export async function readWatchQueue(): Promise<WatchLog[]> {
+  if (!store) return []
+  try {
+    const queue = await get<WatchLog[]>(WATCH_QUEUE_KEY, store)
+    return Array.isArray(queue) ? queue : []
+  } catch {
+    return []
+  }
+}
+
+export async function writeWatchQueue(queue: WatchLog[]): Promise<void> {
+  if (!store) return
+  try {
+    if (queue.length === 0) await del(WATCH_QUEUE_KEY, store)
+    else await set(WATCH_QUEUE_KEY, queue, store)
   } catch {
     // nada que hacer
   }

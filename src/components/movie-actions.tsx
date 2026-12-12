@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { BookmarkIcon, CheckIcon, EyeOffIcon, PlusIcon } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
-import { usePrefs } from '@/prefs/prefs-context'
+import { useCompanions } from '@/catalog/use-companions'
 import { RateSheet } from '@/components/rate-sheet'
 import { SignInPrompt } from '@/components/sign-in-prompt'
 import { Button } from '@/components/ui/button'
@@ -26,24 +26,8 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
   const [needLogin, setNeedLogin] = useState(false)
   const [name, setName] = useState('')
   const movie = catalog.movieFor(movieId) ?? null
-  const { household } = usePrefs()
-  // «La vimos juntos»: el resto del hogar que lo permite y que aún no la tiene vista.
-  const companions = (household?.members ?? []).filter(
-    (member) =>
-      member.userId !== user?.id &&
-      member.canMark &&
-      !catalog.partnerStatuses.some((row) => row.user_id === member.userId && row.movie_id === movieId && row.status === 'watched'),
-  )
-  const together =
-    status?.status !== 'watched' && companions.length > 0
-      ? {
-          ids: companions.map((member) => member.userId),
-          label:
-            companions.length === 1 && companions[0].name
-              ? `La vimos juntos (márcala también para ${companions[0].name})`
-              : 'La vimos juntos (márcala también para el resto del hogar)',
-        }
-      : null
+  const companions = useCompanions(movieId)
+  const together = status?.status !== 'watched' ? companions : null
 
   function requireUser(action: () => void) {
     if (!user) {
@@ -164,8 +148,8 @@ export function MovieActions({ movieId, compact = false }: { movieId: string; co
         initial={status?.rating ?? 7}
         alreadyWatched={status?.status === 'watched'}
         together={together}
-        onSave={(rating, withIds) => {
-          void catalog.markWatched(movieId, rating, withIds)
+        onSave={(rating, withIds, watchedOn) => {
+          void catalog.markWatched(movieId, rating, { together: withIds, watch: watchedOn ? { watchedOn } : null })
           setRateOpen(false)
         }}
         onClear={() => {
