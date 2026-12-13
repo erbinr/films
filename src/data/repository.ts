@@ -2,6 +2,7 @@ import { demoCatalog } from '@/data/demo'
 import { asRating } from '@/lib/rating'
 import { asMainCast } from '@/lib/cast'
 import { asNumber, todayInLisbon } from '@/lib/format'
+import { fetchAllPages } from '@/lib/paging'
 import { supabase } from '@/lib/supabase'
 import type { WatchLog } from '@/lib/watch-log'
 import type {
@@ -106,7 +107,15 @@ type DemoState = {
 export const supabaseRepository: FilmsRepository = {
   async load(userId) {
     const [moviesResult, suggestionsResult] = await Promise.all([
-      supabase.from('films_movies').select(MOVIE_SELECT).order('created_at', { ascending: false }),
+      // En bloques de 1.000: PostgREST recorta cada respuesta a 1.000 filas sin avisar.
+      fetchAllPages((from, to) =>
+        supabase
+          .from('films_movies')
+          .select(MOVIE_SELECT)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+      ),
       supabase
         .from('films_daily_suggestions')
         .select(SUGGESTION_COLUMNS)

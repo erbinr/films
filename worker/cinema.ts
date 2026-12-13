@@ -73,7 +73,9 @@ async function runAdvance(env: CinemaEnv): Promise<CinemaProgress> {
   const state = await loadState(env)
   const canFetchRemote = true
   const imdbDataset = await loadImdbDataset(state, budget, canFetchRemote)
-  const next = await advanceSync(state, ioFor(env, budget, imdbDataset), budget, new Date(), canFetchRemote)
+  const billIds = state.films.map((film) => film.movie?.tmdb_id).filter((id): id is number => typeof id === 'number')
+  const catalogRows = catalogLookup(env, budget, billIds)
+  const next = await advanceSync(state, ioFor(env, budget, imdbDataset, catalogRows), budget, new Date(), canFetchRemote)
   const progress = progressOf(next, budget.used)
   console.log(JSON.stringify({ message: 'cinema batch', ...progress }))
   return progress
@@ -103,7 +105,7 @@ async function loadImdbDataset(state: SyncState, budget: Budget, canFetchRemote:
   return scores
 }
 
-function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>) {
+function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>, catalogRows: CatalogLookup) {
   return {
     async list() {
       const payload = await nosOnce(theaterMoviesUrl(FORUM_MADEIRA.theaterId), budget)
@@ -121,8 +123,8 @@ function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>)
     async enrich(listing: NosListing) {
       return enrichListing(env.TMDB_READ_TOKEN, listing, budget)
     },
-    ratings: ratingsFor(env, budget, imdbDataset),
-    synopsis: synopsisFor(env, budget),
+    ratings: ratingsFor(env, budget, imdbDataset, catalogRows),
+    synopsis: synopsisFor(env, budget, catalogRows),
     async catalog(films: BillFilm[], cache: Record<string, CacheEntry>) {
       if (!budget.charge()) throw new Error('presupuesto')
       const result = await syncCinemaCatalog(env, films, cache)
@@ -217,16 +219,32 @@ type CatalogRow = {
   genres: string[]
 }
 
-function ratingsFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>) {
-  const catalog = { loaded: false, rows: new Map<number, CatalogRow>() }
+type CatalogLookup = (tmdbId: number) => Promise<CatalogRow | undefined>
+
+/**
+ * Notas y sinopsis que ya hay en el catálogo, solo de las películas del cartel (tmdb_id=in.(…)),
+ * así no depende del tamaño de films_movies. La primera consulta pide todo el cartel conocido;
+ * si luego aparece una película nueva, se pide solo esa. Lo comparten notas y sinopsis.
+ */
+export function catalogLookup(env: FilmsEnv, budget: Budget, billIds: number[]): CatalogLookup {
+  const asked = new Set<number>()
+  const rows = new Map<number, CatalogRow>()
+  return async (tmdbId) => {
+    if (!asked.has(tmdbId)) {
+      const ids = [...new Set([tmdbId, ...billIds])].filter((id) => !asked.has(id))
+      if (!budget.charge()) throw new Error('presupuesto')
+      const found = await readCatalogRatings(env, ids)
+      for (const id of ids) asked.add(id)
+      for (const [id, row] of found) rows.set(id, row)
+    }
+    return rows.get(tmdbId)
+  }
+}
+
+function ratingsFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>, catalog: CatalogLookup) {
   const rtSlugs = new Map<string, string | null>()
   return async (movie: StoredMovie): Promise<StoredMovie> => {
-    if (!catalog.loaded) {
-      if (!budget.charge()) throw new Error('presupuesto')
-      catalog.rows = await readCatalogRatings(env)
-      catalog.loaded = true
-    }
-    const hit = catalog.rows.get(movie.tmdb_id)
+    const hit = await catalog(movie.tmdb_id)
     let current = movie
     let imdb = imdbId(movie.imdb_id) ?? imdbId(hit?.imdb_id)
     if (!imdb || !current.country_code || current.runtime === undefined) {
@@ -349,15 +367,9 @@ async function firstOmdbScores(key: string, lookups: OmdbLookup[], budget: Budge
   return last
 }
 
-function synopsisFor(env: CinemaEnv, budget: Budget) {
-  const catalog = { loaded: false, rows: new Map<number, CatalogRow>() }
+function synopsisFor(env: CinemaEnv, budget: Budget, catalog: CatalogLookup) {
   return async (movie: StoredMovie, nosSynopsis: string | null): Promise<StoredMovie> => {
-    if (!catalog.loaded) {
-      if (!budget.charge()) throw new Error('presupuesto')
-      catalog.rows = await readCatalogRatings(env)
-      catalog.loaded = true
-    }
-    const hit = catalog.rows.get(movie.tmdb_id)
+    const hit = await catalog(movie.tmdb_id)
     const genres = movie.genres.length > 0 ? movie.genres : (hit?.genres ?? [])
     if (hit?.overview) {
       return { ...movie, genres: genres.length > 0 ? genres : hit.genres, overview: hit.overview, synopsis_source: 'catalog' }

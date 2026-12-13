@@ -351,10 +351,9 @@ export type MovieRegionRow = {
 }
 
 export async function listCatalogForRegion(env: FilmsEnv): Promise<MovieRegionRow[]> {
-  const rows = await rest<Array<{ id: string; tmdb_id: number | null; title: string; watch_providers: Record<string, TmdbRegion> | null }>>(
+  const rows = await restAll<{ id: string; tmdb_id: number | null; title: string; watch_providers: Record<string, TmdbRegion> | null }>(
     env,
-    'films_movies?select=id,tmdb_id,title,watch_providers&tmdb_id=not.is.null&limit=500',
-    { method: 'GET' },
+    'films_movies?select=id,tmdb_id,title,watch_providers&tmdb_id=not.is.null',
   )
   return rows
     .filter((row): row is typeof row & { tmdb_id: number } => typeof row.tmdb_id === 'number')
@@ -394,13 +393,11 @@ export async function listMoviesMissingCast(env: FilmsEnv, limit = 12): Promise<
 }
 
 export async function countCastCoverage(env: FilmsEnv): Promise<{ total: number; with_cast: number; missing: number }> {
-  const rows = await rest<Array<{ main_cast: unknown | null }>>(
-    env,
-    'films_movies?select=main_cast&tmdb_id=not.is.null&limit=500',
-    { method: 'GET' },
-  )
-  const withCast = rows.filter((row) => row.main_cast != null).length
-  return { total: rows.length, with_cast: withCast, missing: rows.length - withCast }
+  const [total, missing] = await Promise.all([
+    restCount(env, 'films_movies?tmdb_id=not.is.null'),
+    restCount(env, 'films_movies?tmdb_id=not.is.null&main_cast=is.null'),
+  ])
+  return { total, with_cast: Math.max(0, total - missing), missing }
 }
 
 export async function saveMainCast(env: FilmsEnv, id: string, main_cast: MainCastMember[]): Promise<void> {
@@ -645,6 +642,7 @@ export async function readCinemaBill(env: FilmsEnv, theaterId: string): Promise<
 
 export async function readCatalogRatings(
   env: FilmsEnv,
+  tmdbIds: number[],
 ): Promise<
   Map<number, { imdb_id: string | null; imdb_rating: number | null; rt_score: number | null; metascore: number | null; overview: string | null; genres: string[] }>
 > {
@@ -652,6 +650,9 @@ export async function readCatalogRatings(
     number,
     { imdb_id: string | null; imdb_rating: number | null; rt_score: number | null; metascore: number | null; overview: string | null; genres: string[] }
   >()
+  const ids = [...new Set(tmdbIds.filter((id) => Number.isInteger(id) && id > 0))]
+  if (ids.length === 0) return found
+  // Solo las del cartel: el filtro acota la respuesta y no depende del tamaño del catálogo.
   const rows = await rest<
     Array<{
       tmdb_id: number | null
@@ -664,7 +665,7 @@ export async function readCatalogRatings(
     }>
   >(
     env,
-    'films_movies?select=tmdb_id,imdb_id,imdb_rating,rt_score,metascore,overview,genres&tmdb_id=not.is.null&limit=500',
+    `films_movies?select=tmdb_id,imdb_id,imdb_rating,rt_score,metascore,overview,genres&tmdb_id=in.(${ids.join(',')})`,
     { method: 'GET' },
   )
   for (const row of rows) {
@@ -690,6 +691,34 @@ export async function writeCinemaBill(env: FilmsEnv, row: CinemaBillRow): Promis
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify(row),
   })
+}
+
+/** Tamaño de página para leer tablas enteras: coincide con el max-rows por defecto de PostgREST en Supabase. */
+export const REST_PAGE_SIZE = 1000
+
+/**
+ * GET de todas las filas que casan con `path`, en páginas de `pageSize` (order=id, limit/offset)
+ * hasta que una venga corta. Evita el tope silencioso de filas de PostgREST.
+ * `path` no debe llevar order, limit ni offset. Cada página es un subrequest (y lo descuenta `meter`).
+ */
+export async function restAll<T>(env: FilmsEnv, path: string, meter?: Meter, pageSize = REST_PAGE_SIZE): Promise<T[]> {
+  if (/[?&](order|limit|offset)=/.test(path)) throw new Error('restAll pone order, limit y offset por su cuenta.')
+  const separator = path.includes('?') ? '&' : '?'
+  const rows: T[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await rest<T[] | undefined>(env, `${path}${separator}order=id&limit=${pageSize}&offset=${offset}`, { method: 'GET' }, meter)
+    const items = Array.isArray(page) ? page : []
+    rows.push(...items)
+    if (items.length < pageSize) return rows
+  }
+}
+
+/** Cuántas filas casan con `path`, con `Prefer: count=exact` y sin traer ninguna (limit=0). */
+export async function restCount(env: FilmsEnv, path: string, meter?: Meter): Promise<number> {
+  const separator = path.includes('?') ? '&' : '?'
+  const { total } = await restWithCount<unknown[]>(env, `${path}${separator}limit=0`, meter)
+  if (total == null) throw new Error('Supabase no devolvió el total (Content-Range).')
+  return total
 }
 
 export async function rest<T = unknown>(env: FilmsEnv, path: string, init: RequestInit, meter?: Meter): Promise<T> {
