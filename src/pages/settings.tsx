@@ -9,6 +9,8 @@ import { usePrefs } from '@/prefs/prefs-context'
 import { currentPushSubscription, pushSupported, subscribePush, unsubscribePush } from '@/lib/push-client'
 import { authHeaders } from '@/lib/session'
 import { AvailabilityAlerts } from '@/components/availability-alerts'
+import { WatchReview } from '@/components/watch-review'
+import { todayInLisbon } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from 'cn'
@@ -117,6 +119,15 @@ export function SettingsPage() {
               </Button>
             </div>
           )}
+        </Group>
+      )}
+
+      {logged && (
+        <Group
+          title={`Repasar vistas de ${todayInLisbon().slice(0, 4)}`}
+          note="El recuento solo cuenta lo que está en el diario. Marca cuáles de tus vistas vieron este año, en casa o en el cine; se apuntan con un día al azar del año que puedes cambiar. Las que dejes en «No» no cuentan."
+        >
+          <WatchReview />
         </Group>
       )}
 
