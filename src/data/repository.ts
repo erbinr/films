@@ -80,10 +80,11 @@ export const MOVIE_COLUMNS = [
   'catalog_source',
   'in_cinema',
   'cinema_left_at',
+  'cinema_first_seen_at',
 ] as const
 
 const AVAILABILITY_COLUMNS = 'id, movie_id, provider, type, price_eur, url, country, checked_at'
-const MOVIE_SELECT = `${MOVIE_COLUMNS.join(', ')}, films_availability(${AVAILABILITY_COLUMNS})`
+export const MOVIE_SELECT = `${MOVIE_COLUMNS.join(', ')}, films_availability(${AVAILABILITY_COLUMNS})`
 const SUGGESTION_COLUMNS = 'date, movie_id, position, reason'
 // La portada solo necesita la fecha de hoy (o la última anterior). Con 30 días sobra margen.
 export const SUGGESTION_WINDOW_DAYS = 30
@@ -402,6 +403,7 @@ function mapMovie(row: MovieRow): MovieDetails {
     catalog_source: movie.catalog_source === 'cinema' ? 'cinema' : 'catalog',
     in_cinema: movie.in_cinema === true,
     cinema_left_at: typeof movie.cinema_left_at === 'string' ? movie.cinema_left_at : null,
+    cinema_first_seen_at: typeof movie.cinema_first_seen_at === 'string' ? movie.cinema_first_seen_at : null,
     availability,
   }
 }

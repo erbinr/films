@@ -241,6 +241,16 @@ Desde la 0.20.0 (migraciones `20261212220000_films_0016_cinema_catalog.sql` y `2
 - Añadir a mano una película oculta desde «Buscar fuera» la pasa a `catalog`: ya no se vuelve a ocultar sola.
 - Los valores solo cambian en las transiciones (entra o sale del cartel, llega una oferta), así que `updated_at` no se toca en cada cartel y el refresco semanal sigue su orden.
 
+### «Pasaron por el cine» (0.21.0)
+
+Migración `20261213120000_films_0019_cinema_first_seen.sql` (la aplica Supabase Admin). Tres marcas distintas en `films_movies`, que no hay que confundir:
+
+- `catalog_source`: el **origen** de la ficha (`catalog` o `cinema`). No cambia al verla ni al añadirla a mano.
+- `cinema_left_at`: **salió de cartelera** (la última vez).
+- `cinema_first_seen_at`: **pasó por la cartelera o por el cine**: la primera vez que se supo que estuvo en el cartel de NOS o que alguien la vio en un cine. Nunca vuelve a null y es la que alimenta el filtro `?cine=all` junto con las otras (`wasInCinema`).
+
+La migración rellena la columna (sin tocar `updated_at`) y la mantiene con triggers: `films_movies_cinema_seen_on_insert` (BEFORE INSERT en `films_movies`, si el `tmdb_id` está en el cartel o en la caché TMDB de `films_cinema_bill`), `films_watch_events_cinema_seen` (AFTER INSERT o UPDATE OF venue en `films_watch_events` con `venue = 'cinema'`, cualquier cine) y `films_cinema_catalog_sync` v3, que la pone en las fichas nuevas y en las ya existentes del cartel. El Worker no escribe la columna.
+
 ## PWA y sin conexión
 
 - `public/sw.js` es la plantilla. En el build, `vite.config.ts` (plugin `films-sw-precache`) le mete el id del build y la lista de ficheros a precachear, así que cada despliegue instala un service worker nuevo.

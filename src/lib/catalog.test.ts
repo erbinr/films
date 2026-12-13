@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { filterMovies, isOnCatalogShelf, moviesOnShelf, pickSuggestionDate, catalogPool, youtubeId, wantsHidden } from '@/lib/catalog'
+import { filterMovies, isOnCatalogShelf, moviesOnShelf, pickSuggestionDate, catalogPool, youtubeId, wantsHidden, wasInCinema, withCinemaSeen } from '@/lib/catalog'
+import { MOVIE_COLUMNS, MOVIE_SELECT } from '@/data/repository'
 import { visibleRatings } from '@/lib/format'
 import type { MovieDetails } from '@/lib/types'
 
@@ -32,6 +33,7 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   catalog_source: patch.catalog_source ?? 'catalog',
   in_cinema: patch.in_cinema ?? false,
   cinema_left_at: patch.cinema_left_at ?? null,
+  cinema_first_seen_at: patch.cinema_first_seen_at ?? null,
   availability: patch.availability ?? [],
 })
 
@@ -214,6 +216,43 @@ describe('fichas de cartelera', () => {
 
   it('una oculta vista sale en Vistas', () => {
     expect(moviesOnShelf([oculta], [{ movie_id: 'oculta', status: 'watched' }], 'vistas').map((item) => item.id)).toEqual(['oculta'])
+  })
+
+  describe('cinema_first_seen_at', () => {
+    const base = { q: '', genre: '', provider: '', type: '' as const, cinema: '' as const, minImdb: null, minRt: null, maxRuntime: null, sort: 'title' as const }
+    const vista = movie({ id: 'vista', title: 'Vista en NOS', cinema_first_seen_at: '2026-12-01T00:00:00Z' })
+    const oculta2 = movie({ id: 'oculta2', title: 'Oculta vista en el cine', catalog_visible: false, cinema_first_seen_at: '2026-12-01T00:00:00Z' })
+
+    it('wasInCinema: cierta solo con la marca, falsa sin nada', () => {
+      expect(wasInCinema(vista)).toBe(true)
+      expect(wasInCinema(normal)).toBe(false)
+    })
+
+    it('cine=all la incluye y cine=now no', () => {
+      const all = [normal, enCines, vista]
+      expect(filterMovies(all, { ...base, cinema: 'all' }).map((item) => item.id).sort()).toEqual(['cine', 'vista'])
+      expect(filterMovies(all, { ...base, cinema: 'now' }).map((item) => item.id)).toEqual(['cine'])
+    })
+
+    it('Vistas con cine=all muestra las ocultas que pasaron por el cine', () => {
+      const filters = { ...base, cinema: 'all' as const }
+      const pool = catalogPool([normal, vista], [normal, vista, oculta2], wantsHidden(filters))
+      const statuses = [{ movie_id: 'oculta2', status: 'watched' }, { movie_id: 'vista', status: 'watched' }]
+      expect(filterMovies(moviesOnShelf(pool, statuses, 'vistas'), filters).map((item) => item.id).sort()).toEqual(['oculta2', 'vista'])
+    })
+
+    it('el snapshot se actualiza tras La vi en el cine, sin pisar una marca previa', () => {
+      const updated = withCinemaSeen([normal, vista], 'normal', '2026-12-13T12:00:00Z')
+      expect(updated[0].cinema_first_seen_at).toBe('2026-12-13T12:00:00Z')
+      expect(wasInCinema(updated[0])).toBe(true)
+      expect(updated[1]).toBe(vista)
+      expect(withCinemaSeen([vista], 'vista', '2027-01-01T00:00:00Z')[0].cinema_first_seen_at).toBe('2026-12-01T00:00:00Z')
+    })
+
+    it('MOVIE_SELECT incluye la columna', () => {
+      expect(MOVIE_COLUMNS).toContain('cinema_first_seen_at')
+      expect(MOVIE_SELECT).toContain('cinema_first_seen_at')
+    })
   })
 })
 
