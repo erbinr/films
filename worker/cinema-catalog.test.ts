@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogPayload, catalogRow } from './cinema-catalog'
+import { catalogPayload, catalogRow, isExcluded } from './cinema-catalog'
 import type { BillFilm, StoredMovie } from './cinema-sync'
 
 function movie(overrides: Partial<StoredMovie> = {}): StoredMovie {
@@ -59,6 +59,32 @@ describe('catalogPayload', () => {
     ])
     expect(payload.p_on_bill).toEqual([1001, 2002])
     expect(payload.p_movies.map((row) => row.title)).toEqual(['Film', 'Otra'])
+  })
+
+  it('añade las fichas de carteles anteriores de la caché, fuera de p_on_bill', () => {
+    const payload = catalogPayload([film('a', movie())], {
+      'film|2026': { movie: movie({ title: 'Film (caché)' }), at: '2026-11-01T00:00:00Z' },
+      'vieja|2025': { movie: movie({ tmdb_id: 3003, title: 'Vieja' }), at: '2026-10-01T00:00:00Z' },
+      'sin ficha|': { movie: null, at: '2026-12-01T00:00:00Z' },
+    })
+    expect(payload.p_on_bill).toEqual([1001])
+    expect(payload.p_movies.map((row) => [row.tmdb_id, row.title])).toEqual([
+      [1001, 'Film'],
+      [3003, 'Vieja'],
+    ])
+  })
+
+  it('deja fuera las que la 0006 sacó a propósito, también si vuelven al cartel', () => {
+    expect(isExcluded({ title: 'BTS WORLD TOUR ARIRANG IN JAKARTA: Live Viewing', original_title: null })).toBe(true)
+    expect(isExcluded({ title: 'Concierto', original_title: 'BTS World Tour Arirang in Kaohsiung' })).toBe(true)
+    expect(isExcluded({ title: ' Wild Horse Nine ', original_title: null })).toBe(true)
+    expect(isExcluded({ title: 'Wild Horse Nine 2', original_title: null })).toBe(false)
+    expect(isExcluded({ title: 'BTS World Tour Arirang in Seoul', original_title: null })).toBe(false)
+    const payload = catalogPayload([film('a', movie({ tmdb_id: 7, title: 'Wild Horse Nine' })), film('b', movie())], {
+      k: { movie: movie({ tmdb_id: 8, title: 'BTS World Tour Arirang in Jakarta' }), at: '2026-11-01T00:00:00Z' },
+    })
+    expect(payload.p_on_bill).toEqual([1001])
+    expect(payload.p_movies.map((row) => row.tmdb_id)).toEqual([1001])
   })
 
   it('no manda columnas que no existen en films_movies', () => {

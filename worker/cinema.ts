@@ -123,9 +123,9 @@ function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>)
     },
     ratings: ratingsFor(env, budget, imdbDataset),
     synopsis: synopsisFor(env, budget),
-    async catalog(films: BillFilm[]) {
+    async catalog(films: BillFilm[], cache: Record<string, CacheEntry>) {
       if (!budget.charge()) throw new Error('presupuesto')
-      const result = await syncCinemaCatalog(env, films)
+      const result = await syncCinemaCatalog(env, films, cache)
       console.log(JSON.stringify({ message: 'cinema catalog', ...result }))
     },
     async save(state: SyncState) {

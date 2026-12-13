@@ -1,4 +1,4 @@
-import type { BillFilm, StoredMovie } from './cinema-sync'
+import type { BillFilm, CacheEntry, StoredMovie } from './cinema-sync'
 import { rest, type FilmsEnv } from './db'
 import { isImdbId } from './imdb'
 
@@ -40,15 +40,35 @@ export type CinemaCatalogResult = {
  * Del cartel cerrado a la petición RPC. Solo entran las películas con ficha TMDB: sin tmdb_id no hay
  * forma de unificarlas después con la misma película en streaming. Los valores que romperían un check
  * de films_movies se mandan a null, para que una ficha rara no tumbe el volcado entero.
+ *
+ * También van las fichas de la caché TMDB del cine (películas de carteles anteriores): entran en
+ * p_movies pero no en p_on_bill, así que se guardan ya fuera de cartelera. Las que ya existen no se tocan.
  */
-export function catalogPayload(films: BillFilm[]): CinemaCatalogPayload {
+export function catalogPayload(films: BillFilm[], cache: Record<string, CacheEntry> = {}): CinemaCatalogPayload {
   const byTmdb = new Map<number, CinemaCatalogRow>()
   for (const film of films) {
-    const row = film.movie ? catalogRow(film.movie) : null
+    const row = film.movie && !isExcluded(film.movie) ? catalogRow(film.movie) : null
     if (row && !byTmdb.has(row.tmdb_id)) byTmdb.set(row.tmdb_id, row)
   }
-  const rows = [...byTmdb.values()]
-  return { p_movies: rows, p_on_bill: rows.map((row) => row.tmdb_id) }
+  const onBill = [...byTmdb.keys()]
+  for (const entry of Object.values(cache)) {
+    const row = entry.movie && !isExcluded(entry.movie) ? catalogRow(entry.movie) : null
+    if (row && !byTmdb.has(row.tmdb_id)) byTmdb.set(row.tmdb_id, row)
+  }
+  return { p_movies: [...byTmdb.values()], p_on_bill: onBill }
+}
+
+// Las que la migración films_0006 sacó del catálogo a propósito (eventos que coló el refresh de 0.6.0).
+// Mismo criterio que aquel delete: título u original que contenga los BTS, o «Wild Horse Nine» exacto.
+const EXCLUDED_CONTAINS = ['bts world tour arirang in jakarta', 'bts world tour arirang in kaohsiung']
+const EXCLUDED_EXACT = ['wild horse nine']
+
+export function isExcluded(movie: Pick<StoredMovie, 'title' | 'original_title'>): boolean {
+  return [movie.title, movie.original_title].some((value) => {
+    if (typeof value !== 'string') return false
+    const folded = value.trim().toLowerCase()
+    return EXCLUDED_EXACT.includes(folded) || EXCLUDED_CONTAINS.some((needle) => folded.includes(needle))
+  })
 }
 
 export function catalogRow(movie: StoredMovie): CinemaCatalogRow | null {
@@ -79,10 +99,14 @@ export function catalogRow(movie: StoredMovie): CinemaCatalogRow | null {
   }
 }
 
-export async function syncCinemaCatalog(env: FilmsEnv, films: BillFilm[]): Promise<CinemaCatalogResult> {
+export async function syncCinemaCatalog(
+  env: FilmsEnv,
+  films: BillFilm[],
+  cache: Record<string, CacheEntry>,
+): Promise<CinemaCatalogResult> {
   return rest<CinemaCatalogResult>(env, 'rpc/films_cinema_catalog_sync', {
     method: 'POST',
-    body: JSON.stringify(catalogPayload(films)),
+    body: JSON.stringify(catalogPayload(films, cache)),
   })
 }
 

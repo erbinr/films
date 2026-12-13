@@ -100,8 +100,8 @@ export type SyncIO = {
   enrich: (listing: NosListing) => Promise<StoredMovie | null>
   ratings: (movie: StoredMovie) => Promise<StoredMovie>
   synopsis: (movie: StoredMovie, nosSynopsis: string | null) => Promise<StoredMovie>
-  /** Vuelca el cartel cerrado al catálogo permanente (una llamada RPC). */
-  catalog: (films: BillFilm[]) => Promise<void>
+  /** Vuelca el cartel cerrado (y las fichas de carteles anteriores de la caché) al catálogo permanente. Una llamada RPC. */
+  catalog: (films: BillFilm[], cache: Record<string, CacheEntry>) => Promise<void>
   save: (state: SyncState) => Promise<void>
 }
 
@@ -153,7 +153,7 @@ export function needsCatalogSync(state: SyncState): boolean {
 async function syncCatalog(state: SyncState, io: SyncIO, budget: Budget): Promise<void> {
   if (!needsCatalogSync(state) || budget.remaining() < 2) return
   try {
-    await io.catalog(state.films)
+    await io.catalog(state.films, state.cache)
   } catch (error) {
     console.error(JSON.stringify({ message: 'cinema catalog sync failed', error: error instanceof Error ? error.message : 'unknown' }))
     return
