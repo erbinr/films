@@ -51,7 +51,7 @@ export async function addCatalogMovie(
   await assertRate(env, userId, 'add', ADD_LIMIT, ADD_WINDOW_MS)
   const results = await ingestMovies(env, { movies: [{ tmdb_id: tmdbId }] })
   const result = results[0]
-  if (!result || result.status === 'error' || !result.movie_id || result.tmdb_id == null) {
+  if (!result || result.status !== 'upserted' || !result.movie_id || result.tmdb_id == null) {
     throw new RateLimitError(result?.error ?? 'No se pudo añadir la película.')
   }
   return {

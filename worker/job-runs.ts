@@ -1,3 +1,4 @@
+import type { Meter } from './budget'
 import { rest, type FilmsEnv } from './db'
 import { STALE_LOCK_MS, type HeavyJob, type JobName, type RunRow, type RunStatus } from './scheduler'
 
@@ -29,7 +30,8 @@ export type JobStore = {
 
 const TABLE = 'films_job_runs'
 
-export function supabaseJobStore(env: FilmsEnv): JobStore {
+/** Con `meter`, cada llamada a films_job_runs cuenta contra el presupuesto de la invocación. */
+export function supabaseJobStore(env: FilmsEnv, meter?: Meter): JobStore {
   return {
     async expireStale(now) {
       const cutoff = new Date(now.getTime() - STALE_LOCK_MS).toISOString()
@@ -41,7 +43,7 @@ export function supabaseJobStore(env: FilmsEnv): JobStore {
           finished_at: now.toISOString(),
           error: 'Bloqueo caducado: la ejecución anterior no terminó en 15 minutos.',
         }),
-      })
+      }, meter)
       return rows?.length ?? 0
     },
     async relevantRuns(periods) {
@@ -52,6 +54,7 @@ export function supabaseJobStore(env: FilmsEnv): JobStore {
         env,
         `${TABLE}?select=job,period_key,status,started_at,finished_at&or=${filter}&order=started_at.desc&limit=300`,
         { method: 'GET' },
+        meter,
       )
     },
     async start(job, period, now) {
@@ -60,7 +63,7 @@ export function supabaseJobStore(env: FilmsEnv): JobStore {
           method: 'POST',
           headers: { Prefer: 'return=representation' },
           body: JSON.stringify({ job, period_key: period, status: 'running', started_at: now.toISOString() }),
-        })
+        }, meter)
         return rows?.[0]?.id ?? null
       } catch (error) {
         if (error instanceof Error && /Supabase 409|23505/.test(error.message)) return null
@@ -72,20 +75,21 @@ export function supabaseJobStore(env: FilmsEnv): JobStore {
         method: 'PATCH',
         headers: { Prefer: 'return=minimal' },
         body: JSON.stringify(patch),
-      })
+      }, meter)
     },
     async record(row) {
       await rest(env, TABLE, {
         method: 'POST',
         headers: { Prefer: 'return=minimal' },
         body: JSON.stringify(row),
-      })
+      }, meter)
     },
     async purgeBefore(cutoff) {
       const rows = await rest<{ id: string }[]>(
         env,
         `${TABLE}?started_at=lt.${cutoff.toISOString()}&status=neq.running&select=id`,
         { method: 'DELETE', headers: { Prefer: 'return=representation' } },
+        meter,
       )
       return rows?.length ?? 0
     },

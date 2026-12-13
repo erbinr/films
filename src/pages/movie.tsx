@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Link, useParams } from 'react-router-dom'
-import { Share2Icon } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Share2Icon, XIcon } from 'lucide-react'
 import { useCatalog } from '@/catalog/catalog-context'
 import { FactsLine, ScoresLine, WatchTag } from '@/components/data-line'
 import { GenreChips } from '@/components/genre-chips'
@@ -32,6 +32,10 @@ export function MoviePage() {
   const { id } = useParams()
   const catalog = useCatalog()
   const { country, countryName, household } = usePrefs()
+  const navigate = useNavigate()
+  const location = useLocation()
+  // Si se llegó desde dentro de la app, cerrar vuelve atrás (y conserva el scroll); si se abrió desde un enlace, va al catálogo.
+  const close = () => (location.key !== 'default' ? navigate(-1) : navigate('/catalogo', { replace: true }))
   if (catalog.loading && catalog.movies.length === 0) return <PageState title="Buscando la ficha…" />
   const movie = id ? catalog.movieFor(id) : undefined
   if (!movie) return <PageState title="Esa película no está en Films." />
@@ -48,6 +52,14 @@ export function MoviePage() {
 
   return (
     <div className="pb-10">
+      <button
+        type="button"
+        aria-label="Cerrar la ficha"
+        onClick={() => void close()}
+        className="fixed top-[calc(env(safe-area-inset-top)+0.75rem)] right-3 z-30 grid size-11 place-items-center rounded-full bg-black/55 text-[var(--cream)] shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur-md hover:bg-black/70 md:top-5 md:right-6"
+      >
+        <XIcon className="size-5" strokeWidth={2} />
+      </button>
       <section className="relative h-[30vh] min-h-48 md:h-[44vh]" aria-hidden="true">
         <Poster src={movie.backdrop_url ?? movie.poster_url} title="" size="hero" eager />
         <div className="absolute inset-0 bg-gradient-to-t from-[var(--sala)] via-[var(--sala)]/50 to-transparent" />
