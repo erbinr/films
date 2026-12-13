@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { filterMovies, isOnCatalogShelf, moviesOnShelf, pickSuggestionDate, catalogPool, youtubeId, wantsHidden, wasInCinema, withCinemaSeen } from '@/lib/catalog'
-import { MOVIE_COLUMNS, MOVIE_SELECT } from '@/data/repository'
+import { MOVIE_COLUMNS, MOVIE_SELECT } from '@/data/movie-columns'
 import { visibleRatings } from '@/lib/format'
 import type { MovieDetails } from '@/lib/types'
 

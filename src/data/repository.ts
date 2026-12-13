@@ -1,4 +1,5 @@
 import { demoCatalog } from '@/data/demo'
+import { MOVIE_COLUMNS, MOVIE_SELECT } from '@/data/movie-columns'
 import { asRating } from '@/lib/rating'
 import { asMainCast } from '@/lib/cast'
 import { asNumber, todayInLisbon } from '@/lib/format'
@@ -49,42 +50,8 @@ export type FilmsRepository = {
   logWatch(log: WatchLog): Promise<void>
 }
 
-// Columnas que pinta el cliente. `watch_providers` (caché de TMDB para todas las regiones) se queda fuera:
-// la usa solo el Worker y era más del 80 % del peso de la respuesta.
-export const MOVIE_COLUMNS = [
-  'id',
-  'tmdb_id',
-  'imdb_id',
-  'title',
-  'original_title',
-  'original_language',
-  'title_es',
-  'title_pt',
-  'title_en',
-  'year',
-  'country_code',
-  'genres',
-  'runtime',
-  'overview',
-  'poster_url',
-  'backdrop_url',
-  'trailer_url',
-  'imdb_rating',
-  'rt_score',
-  'metascore',
-  'tmdb_vote_average',
-  'director',
-  'main_cast',
-  'created_at',
-  'catalog_visible',
-  'catalog_source',
-  'in_cinema',
-  'cinema_left_at',
-  'cinema_first_seen_at',
-] as const
-
-const AVAILABILITY_COLUMNS = 'id, movie_id, provider, type, price_eur, url, country, checked_at'
-export const MOVIE_SELECT = `${MOVIE_COLUMNS.join(', ')}, films_availability(${AVAILABILITY_COLUMNS})`
+// Reexportados para no romper a quien ya los importe de aquí.
+export { MOVIE_COLUMNS, MOVIE_SELECT } from '@/data/movie-columns'
 const SUGGESTION_COLUMNS = 'date, movie_id, position, reason'
 // La portada solo necesita la fecha de hoy (o la última anterior). Con 30 días sobra margen.
 export const SUGGESTION_WINDOW_DAYS = 30
