@@ -16,6 +16,7 @@ import {
   pendingFor,
   type DesiredStatus,
 } from '@/lib/status-queue'
+import type { DiaryMark } from '@/lib/watch-review'
 import { buildWatchLog, enqueueWatch, watchedAtFor, type WatchLog, type WatchPlan } from '@/lib/watch-log'
 import type { CatalogSnapshot, FilmList, MovieDetails, Suggestion, UserStatus, WatchStatus } from '@/lib/types'
 
@@ -49,6 +50,13 @@ type CatalogValue = CatalogSnapshot & {
   updateList: (listId: string, name: string, description: string | null) => Promise<void>
   deleteList: (listId: string) => Promise<void>
   toggleListItem: (listId: string, movieId: string) => Promise<void>
+  /** Diario del usuario y su hogar: quién tiene apuntada cada película (repaso de vistas del año). */
+  loadDiaryMarks: () => Promise<DiaryMark[]>
+  /**
+   * Apunta en el diario una película que ya estaba vista (repaso del año), sin tocar su estado ni su nota.
+   * `together`: miembros del hogar a los que también se les apunta. Falla si no se pudo guardar.
+   */
+  addToDiary: (movieId: string, plan: WatchPlan, together: string[]) => Promise<void>
 }
 
 const CatalogContext = createContext<CatalogValue | null>(null)
@@ -528,6 +536,16 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const offersFor = useCallback((movie: MovieDetails) => availabilityInCountry(movie, country), [country])
   const movieFor = useCallback((movieId: string) => movieById.get(movieId), [movieById])
 
+  const loadDiaryMarks = useCallback(() => repo.loadDiaryMarks(), [repo])
+
+  const addToDiary = useCallback(
+    async (movieId: string, plan: WatchPlan, together: string[]) => {
+      if (!user || user.demo) return
+      await repo.logWatch(buildWatchLog({ userId: user.id, movieId, plan, members: together, today: todayInLisbon() }))
+    },
+    [repo, user],
+  )
+
   const value = useMemo<CatalogValue>(
     () => ({
       ...snapshot,
@@ -552,6 +570,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       updateList,
       deleteList,
       toggleListItem,
+      loadDiaryMarks,
+      addToDiary,
     }),
     [
       snapshot,
@@ -576,6 +596,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       updateList,
       deleteList,
       toggleListItem,
+      loadDiaryMarks,
+      addToDiary,
     ],
   )
 

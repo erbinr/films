@@ -5,6 +5,7 @@ import { asNumber, todayInLisbon } from '@/lib/format'
 import { fetchAllPages } from '@/lib/paging'
 import { supabase } from '@/lib/supabase'
 import type { WatchLog } from '@/lib/watch-log'
+import type { DiaryMark } from '@/lib/watch-review'
 import type {
   Availability,
   AvailabilityType,
@@ -47,6 +48,8 @@ export type FilmsRepository = {
   markWatchedTogether(movieId: string, watchedAt: string, memberIds: string[]): Promise<string[]>
   /** Apunta un visionado en el diario (y a los acompañantes del hogar). Reenviarlo con el mismo id no lo duplica. */
   logWatch(log: WatchLog): Promise<void>
+  /** Quién tiene apuntada cada película en el diario (el usuario y su hogar, lo que deje ver la RLS). */
+  loadDiaryMarks(): Promise<DiaryMark[]>
 }
 
 // Columnas que pinta el cliente. `watch_providers` (caché de TMDB para todas las regiones) se queda fuera:
@@ -274,6 +277,13 @@ export const supabaseRepository: FilmsRepository = {
     })
     if (together) throw explain(together)
   },
+  async loadDiaryMarks() {
+    const { data, error } = await fetchAllPages((from, to) =>
+      supabase.from('films_watch_events').select('id, user_id, movie_id').order('id').range(from, to),
+    )
+    if (error) throw explain(error)
+    return ((data ?? []) as { user_id: string; movie_id: string }[]).map((row) => ({ userId: row.user_id, movieId: row.movie_id }))
+  },
 }
 
 export const demoRepository: FilmsRepository = {
@@ -356,6 +366,9 @@ export const demoRepository: FilmsRepository = {
   },
   async logWatch() {
     // El modo demo no tiene diario.
+  },
+  async loadDiaryMarks() {
+    return []
   },
   async removeItem(listId, movieId) {
     const state = readDemo()
