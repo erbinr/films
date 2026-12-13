@@ -235,3 +235,13 @@ Un solo cron `*/10 * * * *`. En cada tick, `worker/dispatch.ts` decide qué toca
 - El refresco semanal va por tandas: cada tanda queda `partial`, separadas al menos 15 minutos, hasta que no quede nada caducado y entonces `ok`.
 - Domingo (cartel NOS), viernes y sábado (sugerencias) se deciden por el día del periodo, no por la hora a la que corra el tick.
 - `GET /api/admin/jobs?limit=50` (con `Authorization: Bearer INGEST_TOKEN`) devuelve las últimas ejecuciones.
+
+## Lecturas sin tope de filas
+
+PostgREST (y por tanto Supabase) corta cada respuesta a 1.000 filas sin avisar. Desde la 0.20.1 ninguna lectura de tablas enteras depende de eso:
+
+- Worker: `restAll` (en `worker/db.ts`) pide en páginas de 1.000 con `order=id&limit=1000&offset=…` hasta que una página viene corta. La usa `listCatalogForRegion`. Cada página cuenta como un subrequest.
+- `countCastCoverage` ya no descarga filas: dos consultas con `Prefer: count=exact` y `limit=0`, y lee el total de `Content-Range`.
+- Cinema: las notas y sinopsis que se reutilizan del catálogo se piden solo para las películas del cartel (`tmdb_id=in.(…)`), en una consulta compartida por notas y sinopsis. Si aparece una película nueva en mitad de la tanda, se pide solo esa.
+- App: `films_movies` se carga en bloques de 1.000 con `.range()` (`src/lib/paging.ts`), con orden estable `created_at desc, id`.
+- No hace falta migración.
