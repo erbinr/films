@@ -212,7 +212,7 @@ La base es el proyecto Supabase compartido «bucky». Reglas para cada migració
 
 ## Catálogo permanente de la cartelera
 
-Desde la 0.20.0 (migración `20261212220000_films_0016_cinema_catalog.sql`), toda película del cartel de NOS Forum Madeira con ficha TMDB entra en `films_movies` y no se borra nunca.
+Desde la 0.20.0 (migraciones `20261212220000_films_0016_cinema_catalog.sql` y `20261213071000_films_0017_cinema_catalog_sync_v2.sql`, que corrige la función), toda película del cartel de NOS Forum Madeira con ficha TMDB entra en `films_movies` y no se borra nunca.
 
 - Columnas nuevas en `films_movies`: `catalog_visible` (el flag), `catalog_source` (`catalog` o `cinema`), `in_cinema` (está en el cartel actual) y `cinema_left_at` (cuándo salió por última vez). En `films_cinema_bill`, `catalog_synced_for` guarda qué cartel ya se volcó.
 - Al cerrar cada cartel (fase `ready`), el Worker llama una vez a `films_cinema_catalog_sync` (solo service role): inserta las que faltan sin pisar fichas existentes, marca `in_cinema`, completa notas que falten y oculta las de origen `cinema` que ya no están en el cartel y no tienen ninguna oferta en `films_availability`. Si falla, el siguiente tick lo reintenta. Gasta 2 subrequests (RPC y guardar la marca) del presupuesto del cinema (36).

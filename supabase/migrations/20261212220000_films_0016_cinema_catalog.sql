@@ -39,10 +39,7 @@ comment on column public.films_cinema_bill.catalog_synced_for is
   'fetched_at del último cartel volcado a films_movies. Si no coincide con fetched_at, el siguiente tick lo vuelca.';
 
 -- La llama el Worker (service role) al cerrar cada cartel. Una sola petición:
--- 1. inserta las que faltan (sin pisar fichas existentes). p_movies trae el cartel y también las fichas
---    de carteles anteriores (caché TMDB del cine); estas últimas, al no estar en p_on_bill, entran ya
---    fuera de cartelera y ocultas. Las nuevas llevan updated_at de hace 7 días para que el refresco
---    semanal (fichas de más de 6 días) las complete en su siguiente pasada;
+-- 1. inserta las que faltan (sin pisar fichas existentes);
 -- 2. marca en cartelera y visibles las del cartel;
 -- 3. completa notas IMDb/RT/Metascore que falten con las del cartel;
 -- 4. marca fuera de cartelera las que ya no están;
@@ -70,17 +67,13 @@ begin
     tmdb_id, imdb_id, title, original_title, original_language, title_es, title_pt, title_en,
     year, runtime, genres, overview, poster_url, trailer_url, imdb_rating, rt_score, metascore,
     tmdb_vote_average, director, country_code,
-    catalog_source, catalog_visible, in_cinema, updated_at
+    catalog_source, catalog_visible, in_cinema
   )
   select
     r.tmdb_id, r.imdb_id, r.title, r.original_title, r.original_language, r.title_es, r.title_pt, r.title_en,
     r.year, r.runtime, coalesce(r.genres, '{}'::text[]), r.overview, r.poster_url, r.trailer_url,
     r.imdb_rating, r.rt_score, r.metascore, r.tmdb_vote_average, r.director, r.country_code,
-    'cinema',
-    -- Visible si está en el cartel. Con el cartel vacío no se oculta nada, tampoco al insertar.
-    r.tmdb_id = any(coalesce(p_on_bill, '{}'::integer[])) or coalesce(pg_catalog.cardinality(p_on_bill), 0) = 0,
-    r.tmdb_id = any(coalesce(p_on_bill, '{}'::integer[])),
-    v_now - interval '7 days'
+    'cinema', true, r.tmdb_id = any(coalesce(p_on_bill, '{}'::integer[]))
   from pg_catalog.jsonb_to_recordset(p_movies) as r(
     tmdb_id integer, imdb_id text, title text, original_title text, original_language text,
     title_es text, title_pt text, title_en text, year integer, runtime integer, genres text[],
