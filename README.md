@@ -117,14 +117,21 @@ Eso publica el Worker `films` con los estáticos de `dist/`, fallback de SPA (`a
 
 El cuerpo de ingest es título y año, o `tmdb_id` / `imdb_id`. Opcionales: `suggestion_date`, `reason`, `imdb_rating`, `rt_score`. `mark_as_suggestion_for` aplica a las que no traigan fecha propia. Hay un ejemplo en `supabase/ingest_sample.json`. Cambia la fecha al día que quieras en portada.
 
-Por cada película el Worker, con como mucho 3 peticiones a TMDB en paralelo:
+Por cada película el Worker hace **una sola petición a TMDB y una a OMDb**, con como mucho 2 películas a la vez y una pausa corta entre ellas:
 
-1. Resuelve el id (búsqueda por título y año si no viene).
-2. Ficha en `language=es-ES`: título, sinopsis, géneros, duración, director, póster, backdrop, voto medio de TMDB, ids externos e título en portugués si TMDB lo tiene.
-3. Vídeos en `language=en-US`: tráiler de YouTube en inglés.
-4. `watch/providers` de Portugal, que es el dato de JustWatch, mapeado a `netflix`, `prime`, `appletv_plus` y `appletv_store` (`flatrate` → suscripción, `rent` → alquiler, `buy` → compra). El enlace es la página de JustWatch. TMDB no trae precio en euros.
+1. Resuelve el id (búsqueda por título y año si no viene; es la única llamada extra).
+2. Ficha en `language=es-ES` con `append_to_response=credits,external_ids,translations,watch/providers,videos` e `include_video_language=en,null`: título, sinopsis, géneros, duración, director, reparto, póster, backdrop, voto medio de TMDB, ids externos, títulos en ES/PT/EN, tráiler de YouTube en inglés y `watch/providers`.
+3. `watch/providers` es el dato de JustWatch, mapeado a `netflix`, `prime`, `appletv_plus` y `appletv_store` (`flatrate` → suscripción, `rent` → alquiler, `buy` → compra). El enlace es la página de JustWatch. TMDB no trae precio en euros.
+4. Títulos sin llamadas aparte: salen de las traducciones. Si una película en inglés no tiene traducción inglesa, `title_en` es el original; si no hay portugués, `title_pt` queda vacío y la interfaz usa el original.
+5. OMDb por `imdb_id`: IMDb, Rotten Tomatoes y Metascore.
 
-Si TMDB responde 429, reintenta con espera. IMDb y RT solo se escriben cuando vienen en el JSON; un refresh no los borra. La nota de TMDB se enseña en la ficha únicamente si faltan las otras dos.
+Las escrituras van por tanda: un POST de películas (`on_conflict=tmdb_id`), una lectura de la disponibilidad de todo el lote, un upsert (`on_conflict=movie_id,provider,type,country`), un DELETE solo de las ofertas que se fueron, un POST de avisos `arrived`/`left` en `films_availability_changes` y otro de nombres de plataforma. Primero se escribe y luego se borra, así una película nunca se queda sin plataformas si la tanda se corta.
+
+Presupuesto de subrequests (`worker/budget.ts`): el plan Free corta a 50 por invocación y cuentan TMDB, OMDb y Supabase. Cada pasada apunta a 42 como mucho: antes de empezar una película reserva sus llamadas y las escrituras finales, y si no caben no la empieza. Si TMDB u OMDb responden 429/5xx se respeta `Retry-After` con un solo reintento y solo si la espera es de 5 s o menos (el reintento también cuenta); si no, la pasada se corta limpiamente con `rate_limited: true` y se guarda lo hecho. Si lo que se acaba es el presupuesto, la respuesta lo dice aparte con `budget_exhausted: true`.
+
+Si PostgREST rechaza el POST de películas con 400, 409 o 422 (una ficha con datos malos), se repite fila a fila con lo que quede de presupuesto, sin tocar las llamadas apartadas para la disponibilidad: las buenas se guardan, la mala pasa al final de la cola y las que no caben vuelven como `skipped` para la siguiente pasada. Un 5xx de Supabase no se repite: la pasada falla. Ingestar una película gasta unas 8 llamadas.
+
+IMDb y RT solo se escriben cuando vienen en el JSON o de OMDb; un refresh no los borra. La nota de TMDB se enseña en la ficha únicamente si faltan las otras dos.
 
 ```bash
 curl -sS -X POST https://films.erbinr.com/api/admin/ingest \
@@ -133,14 +140,29 @@ curl -sS -X POST https://films.erbinr.com/api/admin/ingest \
   --data @supabase/ingest_sample.json
 ```
 
-Refresh de lo que lleve más de N días sin tocarse. N por defecto es 7. El máximo es 180, para que la caché de TMDB no pase de seis meses.
+Refresh de lo que lleve más de N días sin tocarse (las más antiguas primero). N por defecto es 7; el máximo, 180, para que la caché de TMDB no pase de seis meses. `limit` va de 1 a 40 y por defecto es 15, que cabe en una invocación (unas 37–42 subrequests). En el refresco no se piden traducciones: los `title_*` guardados se conservan (salvo fichas antiguas sin `original_language`, que sí las piden).
 
 ```bash
 curl -sS -X POST https://films.erbinr.com/api/admin/refresh \
   -H "Authorization: Bearer $INGEST_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"older_than_days":7}'
+  -d '{"older_than_days":7,"limit":15}'
 ```
+
+Responde `processed`, `failed`, `requeued`, `remaining`, `subrequests` (incluye el cerrojo), `rate_limited` y `budget_exhausted`, más el detalle por película (`status`: `upserted`, `error` o `skipped`). Si `remaining` es mayor que 0, vuelve a llamar; si `processed` es 0 y `rate_limited` es `true`, espera un poco. Una ficha que da 404 en TMDB se marca como tocada (`updated_at`) y pasa al final de la cola, así no bloquea a las demás; vuelve a probarse en el siguiente ciclo. Otros errores (p. ej. un 401 por token mal) no la sacan de la cola.
+
+Usa el mismo cerrojo que el cron (una fila `running` de `weekly_refresh` en `films_job_runs`, con `period_key` `manual-…`): si el cron u otra llamada están refrescando, responde 409 y no se pisan.
+
+Modo relleno de país y Metascore (solo fichas con `country_code` o `metascore` vacíos; no toca nada más):
+
+```bash
+curl -sS -X POST https://films.erbinr.com/api/admin/refresh \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"fill":"country_metascore","limit":18}'
+```
+
+Por película: TMDB `/movie/{id}` sin append solo si falta el país, y OMDb por `imdb_id` solo si falta el Metascore. Antes de escribir comprueba qué ids siguen existiendo (el upsert por `id` crearía una fila si se hubiera borrado entre medias). Un solo POST por tanda (`on_conflict=id`, `columns=id,tmdb_id,title,country_code,metascore`). Responde `processed`, `country_filled`, `metascore_filled`, `remaining`, `next_after`, `subrequests`, `rate_limited` y `budget_exhausted`. `limit` es 18 por defecto: 3 llamadas fijas, 2 por película y 2 del cerrojo dan unas 41. Para seguir, repite la llamada con `"after": "<next_after>"` hasta que `remaining` sea 0: el cursor evita repetir las fichas que no se pueden completar.
 
 Señales de las cuentas (vistas con nota, para ver, no me interesa y listas), solo con el token de ingestión:
 
@@ -170,9 +192,7 @@ curl -sS -X POST https://films.erbinr.com/api/admin/cinema/refresh \
   -H "Authorization: Bearer $INGEST_TOKEN"
 ```
 
-El despachador ejecuta ese refresh a partir del lunes 06:00 UTC, una vez por semana ISO y por tandas de 3 fichas (fichas con más de 6 días). `POST /api/admin/refresh` sigue disponible a mano, con hasta 200 películas. El cartel del cine va en cada tick del cron de 10 minutos.
-
-La respuesta es un resumen por película: `status` (`upserted` o `error`), `tmdb_id`, `movie_id`, título, disponibilidad y, si aplica, la sugerencia.
+El despachador ejecuta el refresco de fichas a partir del lunes 06:00 UTC, una vez por semana ISO y por tandas de 15 fichas (fichas con más de 6 días). `POST /api/admin/refresh` sigue disponible a mano, con hasta 40 películas por llamada. El cartel del cine va en cada tick del cron de 10 minutos.
 
 ## Qué queda por hacer a mano
 
@@ -232,6 +252,6 @@ Un solo cron `*/10 * * * *`. En cada tick, `worker/dispatch.ts` decide qué toca
 - Cerrojo: una fila `running` por trabajo (índice único parcial). Caduca a los 15 minutos y cuenta como intento fallido.
 - Reintentos: espera de 20 minutos tras un error y máximo 3 intentos por periodo.
 - Como mucho un trabajo pesado por tick; si toca uno, el cinema espera al siguiente tick (el plan Free corta a 50 subrequests por invocación).
-- El refresco semanal va por tandas: cada tanda queda `partial`, separadas al menos 15 minutos, hasta que no quede nada caducado y entonces `ok`.
+- El refresco semanal va por tandas de 15: cada tanda queda `partial`, separadas al menos 5 minutos (en la práctica, una por tick de 10 minutos), hasta que `remaining` llega a 0 y entonces `ok`. Las llamadas del despachador a `films_job_runs` (caducar cerrojos, leer ejecuciones, cerrojo y cierre) cuentan en el mismo presupuesto que la tanda: ~41 subrequests por tick; 128 fichas salen en ~9 tandas (~1,5 h). Mientras dura, el cartel del cine espera.
 - Domingo (cartel NOS), viernes y sábado (sugerencias) se deciden por el día del periodo, no por la hora a la que corra el tick.
 - `GET /api/admin/jobs?limit=50` (con `Authorization: Bearer INGEST_TOKEN`) devuelve las últimas ejecuciones.

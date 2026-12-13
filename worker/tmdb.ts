@@ -403,6 +403,38 @@ export function parseRefreshDays(value: unknown): { days: number } | { error: st
   return { days }
 }
 
+export const DEFAULT_REFRESH_LIMIT = 15
+export const DEFAULT_FILL_LIMIT = 18
+export const MAX_REFRESH_LIMIT = 40
+
+export type RefreshRequest =
+  | { mode: 'refresh'; days: number; limit: number }
+  | { mode: 'fill'; fill: 'country_metascore'; limit: number; after: string | null }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Cuerpo de POST /api/admin/refresh: `{older_than_days?, limit?}` o `{fill: 'country_metascore', limit?, after?}`. */
+export function parseRefreshBody(value: unknown): RefreshRequest | { error: string } {
+  const body = value == null ? {} : value
+  if (typeof body !== 'object' || Array.isArray(body)) return { error: 'El cuerpo tiene que ser un objeto JSON.' }
+  const record = body as Record<string, unknown>
+  const fill = record.fill
+  const defaultLimit = fill == null ? DEFAULT_REFRESH_LIMIT : DEFAULT_FILL_LIMIT
+  const limit = record.limit ?? defaultLimit
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MAX_REFRESH_LIMIT) {
+    return { error: `limit tiene que ser un entero entre 1 y ${MAX_REFRESH_LIMIT}.` }
+  }
+  if (fill != null) {
+    if (fill !== 'country_metascore') return { error: 'fill solo admite "country_metascore".' }
+    const after = record.after ?? null
+    if (after !== null && (typeof after !== 'string' || !UUID.test(after))) return { error: 'after tiene que ser un id de película.' }
+    return { mode: 'fill', fill, limit, after }
+  }
+  const days = parseRefreshDays(Object.keys(record).length === 0 ? {} : { older_than_days: record.older_than_days })
+  if ('error' in days) return days
+  return { mode: 'refresh', days: days.days, limit }
+}
+
 export async function mapPool<T, R>(
   items: T[],
   limit: number,
