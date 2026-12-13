@@ -109,8 +109,8 @@ describe('parseRefreshBody', () => {
     expect('error' in parseRefreshBody({ older_than_days: 181 })).toBe(true)
   })
 
-  it('relleno: fill country_metascore, limit 20 por defecto y cursor after', () => {
-    expect(parseRefreshBody({ fill: 'country_metascore' })).toEqual({ mode: 'fill', fill: 'country_metascore', limit: 20, after: null })
+  it('relleno: fill country_metascore, limit 18 por defecto y cursor after', () => {
+    expect(parseRefreshBody({ fill: 'country_metascore' })).toEqual({ mode: 'fill', fill: 'country_metascore', limit: 18, after: null })
     const after = '00000000-0000-4000-8000-000000000001'
     expect(parseRefreshBody({ fill: 'country_metascore', limit: 10, after })).toEqual({ mode: 'fill', fill: 'country_metascore', limit: 10, after })
     expect('error' in parseRefreshBody({ fill: 'otro' })).toBe(true)

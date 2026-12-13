@@ -1,4 +1,4 @@
-import type { Meter } from './budget'
+import { BudgetExhaustedError, type Meter } from './budget'
 import { mapAllWatchRegions, planSuggestions, type AvailabilityDraft } from './tmdb'
 import type { MovieDraft } from './tmdb-client'
 import type { MainCastMember, TmdbRegion } from './tmdb'
@@ -86,24 +86,79 @@ export function groupByKeys<T extends object>(rows: T[]): T[][] {
   return [...groups.values()]
 }
 
-/** Upsert de una tanda de películas por tmdb_id: un POST por juego de columnas (en el refresco, siempre uno). */
-export async function upsertMovies(env: FilmsEnv, rows: MovieWrite[], meter?: Meter): Promise<StoredMovie[]> {
+/** Respuestas de PostgREST que señalan datos malos en alguna fila (no un fallo del servicio). */
+export const ROW_ERROR_STATUSES = [400, 409, 422]
+
+export type MovieUpsertFailure = {
+  tmdb_id: number
+  error: string
+  /** No se pudo intentar fila a fila porque no quedaba presupuesto: sigue en la cola para la próxima pasada. */
+  skipped: boolean
+}
+
+export type MovieUpsertResult = { stored: StoredMovie[]; failed: MovieUpsertFailure[] }
+
+/**
+ * Upsert de una tanda de películas por tmdb_id: un solo POST por juego de columnas (en el refresco, siempre uno).
+ * Si PostgREST responde 400, 409 o 422, repite fila a fila con `rowMeter` para que una ficha mala no tumbe
+ * a las demás. Las filas que ya no caben en el presupuesto vuelven como `skipped`.
+ */
+export async function upsertMovies(
+  env: FilmsEnv,
+  rows: MovieWrite[],
+  meter?: Meter,
+  rowMeter: Meter | undefined = meter,
+): Promise<MovieUpsertResult> {
   const unique = [...new Map(rows.map((row) => [row.tmdb_id, row])).values()]
-  const stored: StoredMovie[] = []
+  const result: MovieUpsertResult = { stored: [], failed: [] }
   for (const group of groupByKeys(unique)) {
-    const saved = await rest<StoredMovie[]>(
-      env,
-      'films_movies?on_conflict=tmdb_id&select=id,tmdb_id,imdb_id,title,year',
-      {
-        method: 'POST',
-        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-        body: JSON.stringify(group),
-      },
-      meter,
-    )
-    stored.push(...(saved ?? []))
+    try {
+      result.stored.push(...(await postMovies(env, group, meter)))
+      continue
+    } catch (error) {
+      if (!isRowError(error)) throw error
+      if (group.length === 1) {
+        result.failed.push({ tmdb_id: (group[0] as MovieWrite).tmdb_id, error: (error as Error).message, skipped: false })
+        continue
+      }
+    }
+    // Lote rechazado por datos: fila a fila, mientras quede presupuesto.
+    let outOfBudget = false
+    for (const row of group) {
+      if (!outOfBudget) {
+        try {
+          result.stored.push(...(await postMovies(env, [row], rowMeter)))
+          continue
+        } catch (rowError) {
+          if (rowError instanceof BudgetExhaustedError) outOfBudget = true
+          else if (isRowError(rowError)) {
+            result.failed.push({ tmdb_id: row.tmdb_id, error: (rowError as Error).message, skipped: false })
+            continue
+          } else throw rowError
+        }
+      }
+      result.failed.push({ tmdb_id: row.tmdb_id, error: 'Sin presupuesto para repetirla sola en esta pasada.', skipped: true })
+    }
   }
-  return stored
+  return result
+}
+
+function isRowError(error: unknown): boolean {
+  return error instanceof SupabaseError && ROW_ERROR_STATUSES.includes(error.status)
+}
+
+async function postMovies(env: FilmsEnv, rows: MovieWrite[], meter?: Meter): Promise<StoredMovie[]> {
+  const saved = await rest<StoredMovie[]>(
+    env,
+    'films_movies?on_conflict=tmdb_id&select=id,tmdb_id,imdb_id,title,year',
+    {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+      body: JSON.stringify(rows),
+    },
+    meter,
+  )
+  return saved ?? []
 }
 
 export type OfferKey = { provider: string; type: string; country: string }
@@ -663,6 +718,15 @@ export function parseContentRangeTotal(header: string | null): number | null {
   return Number.isInteger(number) && number >= 0 ? number : null
 }
 
+export class SupabaseError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'SupabaseError'
+    this.status = status
+  }
+}
+
 /** Cada llamada a Supabase cuenta como subrequest: con `meter`, se descuenta del presupuesto de la invocación. */
 async function restResponse(env: FilmsEnv, path: string, init: RequestInit, meter?: Meter): Promise<Response> {
   const headers = new Headers(init.headers)
@@ -673,7 +737,7 @@ async function restResponse(env: FilmsEnv, path: string, init: RequestInit, mete
   const response = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, { ...init, headers })
   if (!response.ok) {
     const detail = await response.text()
-    throw new Error(`Supabase ${response.status}: ${detail.slice(0, 300)}`)
+    throw new SupabaseError(response.status, `Supabase ${response.status}: ${detail.slice(0, 300)}`)
   }
   return response
 }

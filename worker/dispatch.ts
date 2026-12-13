@@ -227,7 +227,7 @@ export function realHandlers(env: DispatchEnv, budget: Budget = new Budget()): H
  */
 export function weeklyOutcome(summary: RefreshSummary): HeavyOutcome {
   // Si todo lo intentado falló y no fue solo por 404 (que ya salen de la cola), es un error de verdad.
-  if (summary.failed > (summary.requeued ?? 0) && summary.processed === 0 && !summary.rate_limited) {
+  if (summary.failed > (summary.requeued ?? 0) && summary.processed === 0 && !summary.rate_limited && !summary.budget_exhausted) {
     const first = summary.results.find((item) => item.status === 'error')
     throw new Error(`Todas las fichas fallaron (${summary.failed}): ${first?.error ?? 'sin detalle'}`)
   }
@@ -241,6 +241,7 @@ export function weeklyOutcome(summary: RefreshSummary): HeavyOutcome {
       remaining: summary.remaining,
       subrequests: summary.subrequests,
       rate_limited: summary.rate_limited,
+      budget_exhausted: summary.budget_exhausted,
       more: summary.remaining > 0,
     },
   }

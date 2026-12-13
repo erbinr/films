@@ -127,7 +127,9 @@ Por cada película el Worker hace **una sola petición a TMDB y una a OMDb**, co
 
 Las escrituras van por tanda: un POST de películas (`on_conflict=tmdb_id`), una lectura de la disponibilidad de todo el lote, un upsert (`on_conflict=movie_id,provider,type,country`), un DELETE solo de las ofertas que se fueron, un POST de avisos `arrived`/`left` en `films_availability_changes` y otro de nombres de plataforma. Primero se escribe y luego se borra, así una película nunca se queda sin plataformas si la tanda se corta.
 
-Presupuesto de subrequests (`worker/budget.ts`): el plan Free corta a 50 por invocación y cuentan TMDB, OMDb y Supabase. Cada pasada apunta a 42 como mucho: antes de empezar una película reserva sus llamadas y las escrituras finales, y si no caben no la empieza. Si TMDB u OMDb responden 429/5xx se respeta `Retry-After` con un solo reintento y solo si la espera es de 5 s o menos (el reintento también cuenta); si no, la pasada se corta limpiamente con `rate_limited: true` y se guarda lo hecho. Ingestar una película gasta unas 8 llamadas.
+Presupuesto de subrequests (`worker/budget.ts`): el plan Free corta a 50 por invocación y cuentan TMDB, OMDb y Supabase. Cada pasada apunta a 42 como mucho: antes de empezar una película reserva sus llamadas y las escrituras finales, y si no caben no la empieza. Si TMDB u OMDb responden 429/5xx se respeta `Retry-After` con un solo reintento y solo si la espera es de 5 s o menos (el reintento también cuenta); si no, la pasada se corta limpiamente con `rate_limited: true` y se guarda lo hecho. Si lo que se acaba es el presupuesto, la respuesta lo dice aparte con `budget_exhausted: true`.
+
+Si PostgREST rechaza el POST de películas con 400, 409 o 422 (una ficha con datos malos), se repite fila a fila con lo que quede de presupuesto, sin tocar las llamadas apartadas para la disponibilidad: las buenas se guardan, la mala pasa al final de la cola y las que no caben vuelven como `skipped` para la siguiente pasada. Un 5xx de Supabase no se repite: la pasada falla. Ingestar una película gasta unas 8 llamadas.
 
 IMDb y RT solo se escriben cuando vienen en el JSON o de OMDb; un refresh no los borra. La nota de TMDB se enseña en la ficha únicamente si faltan las otras dos.
 
@@ -147,7 +149,7 @@ curl -sS -X POST https://films.erbinr.com/api/admin/refresh \
   -d '{"older_than_days":7,"limit":15}'
 ```
 
-Responde `processed`, `failed`, `requeued`, `remaining`, `subrequests` (incluye el cerrojo) y `rate_limited`, más el detalle por película (`status`: `upserted`, `error` o `skipped`). Si `remaining` es mayor que 0, vuelve a llamar; si `processed` es 0 y `rate_limited` es `true`, espera un poco. Una ficha que da 404 en TMDB se marca como tocada (`updated_at`) y pasa al final de la cola, así no bloquea a las demás; vuelve a probarse en el siguiente ciclo. Otros errores (p. ej. un 401 por token mal) no la sacan de la cola.
+Responde `processed`, `failed`, `requeued`, `remaining`, `subrequests` (incluye el cerrojo), `rate_limited` y `budget_exhausted`, más el detalle por película (`status`: `upserted`, `error` o `skipped`). Si `remaining` es mayor que 0, vuelve a llamar; si `processed` es 0 y `rate_limited` es `true`, espera un poco. Una ficha que da 404 en TMDB se marca como tocada (`updated_at`) y pasa al final de la cola, así no bloquea a las demás; vuelve a probarse en el siguiente ciclo. Otros errores (p. ej. un 401 por token mal) no la sacan de la cola.
 
 Usa el mismo cerrojo que el cron (una fila `running` de `weekly_refresh` en `films_job_runs`, con `period_key` `manual-…`): si el cron u otra llamada están refrescando, responde 409 y no se pisan.
 
@@ -157,10 +159,10 @@ Modo relleno de país y Metascore (solo fichas con `country_code` o `metascore` 
 curl -sS -X POST https://films.erbinr.com/api/admin/refresh \
   -H "Authorization: Bearer $INGEST_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"fill":"country_metascore","limit":20}'
+  -d '{"fill":"country_metascore","limit":18}'
 ```
 
-Por película: TMDB `/movie/{id}` sin append solo si falta el país, y OMDb por `imdb_id` solo si falta el Metascore. Antes de escribir comprueba qué ids siguen existiendo (el upsert por `id` crearía una fila si se hubiera borrado entre medias). Un solo POST por tanda (`on_conflict=id`, `columns=id,tmdb_id,title,country_code,metascore`). Responde `processed`, `country_filled`, `metascore_filled`, `remaining`, `next_after`, `subrequests` y `rate_limited`. Para seguir, repite la llamada con `"after": "<next_after>"` hasta que `remaining` sea 0: el cursor evita repetir las fichas que no se pueden completar.
+Por película: TMDB `/movie/{id}` sin append solo si falta el país, y OMDb por `imdb_id` solo si falta el Metascore. Antes de escribir comprueba qué ids siguen existiendo (el upsert por `id` crearía una fila si se hubiera borrado entre medias). Un solo POST por tanda (`on_conflict=id`, `columns=id,tmdb_id,title,country_code,metascore`). Responde `processed`, `country_filled`, `metascore_filled`, `remaining`, `next_after`, `subrequests`, `rate_limited` y `budget_exhausted`. `limit` es 18 por defecto: 3 llamadas fijas, 2 por película y 2 del cerrojo dan unas 41. Para seguir, repite la llamada con `"after": "<next_after>"` hasta que `remaining` sea 0: el cursor evita repetir las fichas que no se pueden completar.
 
 Señales de las cuentas (vistas con nota, para ver, no me interesa y listas), solo con el token de ingestión:
 

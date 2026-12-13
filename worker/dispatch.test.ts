@@ -288,6 +288,7 @@ describe('refresco semanal: tanda y presupuesto', () => {
     remaining: 0,
     subrequests: 0,
     rate_limited: false,
+    budget_exhausted: false,
     results: [],
     ...patch,
   })
@@ -316,5 +317,9 @@ describe('refresco semanal: tanda y presupuesto', () => {
   it('si todas fallan es un error (reintento a los 20 min); si TMDB limitó, es partial', () => {
     expect(() => weeklyOutcome(summary({ failed: 2, remaining: 2, results: [result('error'), result('error')] }))).toThrow(/Todas las fichas fallaron \(2\)/)
     expect(weeklyOutcome(summary({ failed: 1, remaining: 5, rate_limited: true, results: [result('error'), result('skipped')] })).status).toBe('partial')
+    expect(weeklyOutcome(summary({ failed: 1, remaining: 5, budget_exhausted: true, results: [result('error'), result('skipped')] })).details).toMatchObject({
+      budget_exhausted: true,
+      rate_limited: false,
+    })
   })
 })

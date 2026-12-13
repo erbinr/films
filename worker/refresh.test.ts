@@ -20,6 +20,8 @@ class FakeWorld {
   tmdbStatus = new Map<number, number>()
   tmdbRetryAfter: string | undefined
   countries = ['PT']
+  badTmdb = new Set<number>()
+  badStatus = 400
   runs: Array<{ id: string; job: string; status: string; period_key?: string }> = []
 
   addMovie(n: number, extra: Record<string, unknown> = {}) {
@@ -105,6 +107,9 @@ class FakeWorld {
       const conflict = url.searchParams.get('on_conflict') as string
       const keys = new Set(Object.keys(rows[0] ?? {}))
       for (const row of rows) expect(new Set(Object.keys(row))).toEqual(keys) // PostgREST: mismas claves en todo el lote
+      if (rows.some((row) => this.badTmdb.has(Number(row.tmdb_id)))) {
+        return new Response('{"code":"23514","message":"violates check constraint"}', { status: this.badStatus }) // todo el lote falla
+      }
       const saved = rows.map((row) => {
         const existing = this.movies.find((movie) => movie[conflict] === row[conflict])
         if (existing) {
@@ -278,7 +283,9 @@ describe('refresco por tandas', () => {
     // 1 lectura + 7 de escrituras reservadas: quedan 12 → 6 películas.
     expect(summary.processed).toBe(6)
     expect(summary.results.filter((item) => item.status === 'skipped')).toHaveLength(14)
-    expect(summary.rate_limited).toBe(true)
+    // Presupuesto agotado no es lo mismo que un límite de TMDB/OMDb.
+    expect(summary.budget_exhausted).toBe(true)
+    expect(summary.rate_limited).toBe(false)
     expect(summary.subrequests).toBeLessThanOrEqual(20)
     expect(summary.remaining).toBe(14)
   })
@@ -289,6 +296,7 @@ describe('refresco por tandas', () => {
     world.tmdbRetryAfter = '60'
     const summary = await refreshStale(env, 6, 15, { concurrency: 1, ...noSleep })
     expect(summary.rate_limited).toBe(true)
+    expect(summary.budget_exhausted).toBe(false)
     expect(summary.processed).toBe(2)
     expect(summary.results.map((item) => item.status)).toEqual(['upserted', 'upserted', 'skipped', 'skipped', 'skipped', 'skipped'])
     expect(world.calls.filter((call) => call.url.hostname === 'api.themoviedb.org')).toHaveLength(3)
@@ -304,6 +312,38 @@ describe('refresco por tandas', () => {
     expect(patch[0]?.url.searchParams.get('id')).toBe(`in.(${world.movies[1]?.id})`)
     // Ya no está en cabeza de cola.
     expect(world.movies[1]?.updated_at).toBe('2026-12-12')
+  })
+
+  it('si Supabase rechaza el lote por una ficha mala, repite fila a fila: las demás se guardan y la mala va al final', async () => {
+    for (let n = 1; n <= 4; n += 1) world.addMovie(n)
+    world.badTmdb.add(3)
+    world.badStatus = 422
+    const summary = await refreshStale(env, 6, 15, noSleep)
+    expect(summary).toMatchObject({ processed: 3, failed: 1, requeued: 1, remaining: 0, budget_exhausted: false })
+    expect(summary.results[2]).toMatchObject({ status: 'error' })
+    expect(summary.results[2]?.error).toMatch(/Supabase 422.*pasa al final de la cola/)
+    const posts = world.calls.filter((call) => call.method === 'POST' && call.url.pathname.endsWith('films_movies'))
+    expect(posts.map((call) => (call.body as unknown[]).length)).toEqual([4, 1, 1, 1, 1])
+    // La disponibilidad solo de las guardadas.
+    expect(new Set(world.availability.map((o) => o.movie_id)).size).toBe(3)
+    expect(world.movies[2]?.updated_at).toBe('2026-12-12') // tocada: fuera de la cabeza de cola
+  })
+
+  it('fila a fila sin pasarse: lo que no cabe queda skipped, en cola y con budget_exhausted', async () => {
+    for (let n = 1; n <= 6; n += 1) world.addMovie(n)
+    world.badTmdb.add(1)
+    // 1 lectura + 7 escrituras + 12 de películas = 20 dentro del objetivo; el límite duro deja 3 más para repetir filas.
+    const summary = await refreshStale(env, 6, 15, { budget: new Budget({ limit: 23, target: 20 }), ...noSleep })
+    expect(summary.subrequests).toBeLessThanOrEqual(23)
+    expect(summary.results.map((item) => item.status)).toEqual(['error', 'upserted', 'upserted', 'skipped', 'skipped', 'skipped'])
+    expect(summary).toMatchObject({ processed: 2, requeued: 1, remaining: 3, budget_exhausted: true, rate_limited: false })
+  })
+
+  it('un 500 de Supabase en el lote no se repite fila a fila: falla la pasada', async () => {
+    world.addMovie(1)
+    world.badTmdb.add(1)
+    world.badStatus = 500
+    await expect(refreshStale(env, 6, 15, noSleep)).rejects.toThrow(/Supabase 500/)
   })
 
   it('un 401 (token mal) no saca las fichas de la cola', async () => {

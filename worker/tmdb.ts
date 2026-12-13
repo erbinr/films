@@ -404,7 +404,7 @@ export function parseRefreshDays(value: unknown): { days: number } | { error: st
 }
 
 export const DEFAULT_REFRESH_LIMIT = 15
-export const DEFAULT_FILL_LIMIT = 20
+export const DEFAULT_FILL_LIMIT = 18
 export const MAX_REFRESH_LIMIT = 40
 
 export type RefreshRequest =
