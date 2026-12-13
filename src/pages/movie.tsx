@@ -9,6 +9,10 @@ import { TrailerCta } from '@/components/hoy-feature'
 import { MovieActions } from '@/components/movie-actions'
 import { MovieCard } from '@/components/movie-card'
 import { MovieCast } from '@/components/movie-cast'
+import { CinemaNote } from '@/components/cinema-note'
+import { CinemaWatched } from '@/components/cinema-watched'
+import { CINEMA_NAME } from '@/lib/cinema'
+import { wasInCinema } from '@/lib/catalog'
 import { MovieTitles, primaryTitle } from '@/components/movie-titles'
 import { PageState } from '@/components/page-state'
 import { Poster } from '@/components/poster'
@@ -85,6 +89,10 @@ export function MoviePage() {
         <TrailerCta url={movie.trailer_url} title={title} href={null} />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <MovieActions movieId={movie.id} />
+          {/* Estuvo (o está) en cartelera: se puede apuntar como ida al cine para el wrapped. */}
+          {movie.tmdb_id != null && wasInCinema(movie) && (
+            <CinemaWatched tmdbId={movie.tmdb_id} titles={movie} cinemaName={CINEMA_NAME} />
+          )}
           <button
             type="button"
             aria-label="Compartir"
@@ -106,6 +114,7 @@ export function MoviePage() {
           </div>
         ) : null}
         <Offers offers={offers} countryName={countryName} title={title} />
+        <CinemaNote movie={movie} />
         {movie.overview && (
           <section className="mt-8">
             <h2 className="sr-only">Sinopsis</h2>

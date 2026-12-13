@@ -1,3 +1,4 @@
+import { syncCinemaCatalog } from './cinema-catalog'
 import { readCatalogRatings, readCinemaBill, writeCinemaBill, type CinemaBillRow, type FilmsEnv } from './db'
 import { FORUM_MADEIRA, listingsFromGraphql, matchTitle, sessionsForTheater, sessionsUrl, theaterMoviesUrl, type NosListing } from './nos'
 import { isImdbId, parseImdbDatasetRatings } from './imdb'
@@ -73,8 +74,8 @@ async function runAdvance(env: CinemaEnv): Promise<CinemaProgress> {
   const canFetchRemote = true
   const imdbDataset = await loadImdbDataset(state, budget, canFetchRemote)
   const billIds = state.films.map((film) => film.movie?.tmdb_id).filter((id): id is number => typeof id === 'number')
-  const catalog = catalogLookup(env, budget, billIds)
-  const next = await advanceSync(state, ioFor(env, budget, imdbDataset, catalog), budget, new Date(), canFetchRemote)
+  const catalogRows = catalogLookup(env, budget, billIds)
+  const next = await advanceSync(state, ioFor(env, budget, imdbDataset, catalogRows), budget, new Date(), canFetchRemote)
   const progress = progressOf(next, budget.used)
   console.log(JSON.stringify({ message: 'cinema batch', ...progress }))
   return progress
@@ -104,7 +105,7 @@ async function loadImdbDataset(state: SyncState, budget: Budget, canFetchRemote:
   return scores
 }
 
-function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>, catalog: CatalogLookup) {
+function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>, catalogRows: CatalogLookup) {
   return {
     async list() {
       const payload = await nosOnce(theaterMoviesUrl(FORUM_MADEIRA.theaterId), budget)
@@ -122,8 +123,13 @@ function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>,
     async enrich(listing: NosListing) {
       return enrichListing(env.TMDB_READ_TOKEN, listing, budget)
     },
-    ratings: ratingsFor(env, budget, imdbDataset, catalog),
-    synopsis: synopsisFor(env, budget, catalog),
+    ratings: ratingsFor(env, budget, imdbDataset, catalogRows),
+    synopsis: synopsisFor(env, budget, catalogRows),
+    async catalog(films: BillFilm[], cache: Record<string, CacheEntry>) {
+      if (!budget.charge()) throw new Error('presupuesto')
+      const result = await syncCinemaCatalog(env, films, cache)
+      console.log(JSON.stringify({ message: 'cinema catalog', ...result }))
+    },
     async save(state: SyncState) {
       if (!budget.charge()) throw new Error('presupuesto')
       await writeCinemaBill(env, serialize(state))
@@ -410,6 +416,7 @@ function parseState(row: CinemaBillRow): SyncState {
     films: parseFilms(row.films),
     seen: Array.isArray(row.seen) ? row.seen.filter((item): item is string => typeof item === 'string') : [],
     cache: parseCache(row.tmdb_cache),
+    catalog_synced_for: typeof row.catalog_synced_for === 'string' ? row.catalog_synced_for : null,
   }
 }
 
@@ -426,6 +433,7 @@ function serialize(state: SyncState): CinemaBillRow {
     tmdb_cache: state.cache,
     phase: state.phase,
     fetched_at: state.fetched_at,
+    catalog_synced_for: state.catalog_synced_for,
   }
 }
 

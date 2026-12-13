@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterMovies, moviesOnShelf, pickSuggestionDate, youtubeId } from '@/lib/catalog'
+import { filterMovies, isOnCatalogShelf, moviesOnShelf, pickSuggestionDate, catalogPool, youtubeId, wantsHidden } from '@/lib/catalog'
 import { visibleRatings } from '@/lib/format'
 import type { MovieDetails } from '@/lib/types'
 
@@ -28,6 +28,10 @@ const movie = (patch: Partial<MovieDetails>): MovieDetails => ({
   director: 'Denis Villeneuve',
   main_cast: patch.main_cast ?? null,
   created_at: patch.created_at ?? '2026-01-01T00:00:00Z',
+  catalog_visible: patch.catalog_visible ?? true,
+  catalog_source: patch.catalog_source ?? 'catalog',
+  in_cinema: patch.in_cinema ?? false,
+  cinema_left_at: patch.cinema_left_at ?? null,
   availability: patch.availability ?? [],
 })
 
@@ -113,6 +117,7 @@ describe('filterMovies', () => {
       minRt: null,
       maxRuntime: null,
       type: 'subscription',
+      cinema: '',
       sort: 'imdb',
     })
     expect(visible.map((item) => item.id)).toEqual(['a'])
@@ -125,7 +130,7 @@ describe('filterMovies', () => {
       movie({ id: 'mid', title: 'Media', created_at: '2026-06-15T10:00:00Z' }),
       movie({ id: 'none', title: 'Sin fecha', created_at: null }),
     ]
-    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const }
+    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const, cinema: '' as const }
     expect(filterMovies(dated, { ...empty, sort: 'added' }).map((item) => item.id)).toEqual(['new', 'mid', 'old', 'none'])
   })
 
@@ -136,7 +141,7 @@ describe('filterMovies', () => {
       movie({ id: 'larga', title: 'Larga', runtime: 170, main_cast: cast('Penélope Cruz') }),
       movie({ id: 'sin', title: 'Sin duración', runtime: null, main_cast: cast('Otra Persona') }),
     ]
-    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const, sort: 'title' as const }
+    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const, cinema: '' as const, sort: 'title' as const }
     expect(filterMovies(pool, { ...empty, q: 'penélope' }).map((item) => item.id)).toEqual(['corta', 'larga'])
     expect(filterMovies(pool, { ...empty, maxRuntime: 120 }).map((item) => item.id)).toEqual(['corta'])
   })
@@ -148,7 +153,7 @@ describe('filterMovies', () => {
       movie({ id: 'n', title: 'Ñandú', original_title: 'Ñandú' }),
       movie({ id: 'b', title: 'Bicho', original_title: 'Bicho' }),
     ]
-    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const }
+    const empty = { q: '', provider: '', genre: '', minImdb: null, minRt: null, maxRuntime: null, type: '' as const, cinema: '' as const }
     expect(filterMovies(named, { ...empty, sort: 'title' }).map((item) => item.id)).toEqual(['a', 'b', 'n', 'z'])
   })
 })
@@ -166,6 +171,49 @@ describe('moviesOnShelf', () => {
     )
     expect(visible.map((item) => item.id)).toEqual(['b'])
     expect(moviesOnShelf(rows, [{ movie_id: 'a', status: 'watched' }], 'vistas').map((item) => item.id)).toEqual(['a'])
+  })
+})
+
+describe('fichas de cartelera', () => {
+  const enCines = movie({ id: 'cine', title: 'Estreno', catalog_source: 'cinema', in_cinema: true })
+  const oculta = movie({ id: 'oculta', title: 'Ya se fue', catalog_source: 'cinema', catalog_visible: false })
+  const normal = movie({ id: 'normal', title: 'Dune' })
+
+  it('la lista principal enseña lo que se ve en casa y lo que está en cartelera, nunca las ocultas', () => {
+    expect(isOnCatalogShelf(normal, true)).toBe(true)
+    expect(isOnCatalogShelf(normal, false)).toBe(false)
+    expect(isOnCatalogShelf(enCines, false)).toBe(true)
+    expect(isOnCatalogShelf(oculta, false)).toBe(false)
+    expect(isOnCatalogShelf(oculta, true)).toBe(false)
+  })
+
+  it('al buscar por nombre aparecen también las ocultas, sin duplicar', () => {
+    const shelf = [normal, enCines]
+    const all = [normal, enCines, oculta]
+    const base = { q: '', genre: '', provider: '', type: '' as const, cinema: '' as const, minImdb: null, minRt: null, maxRuntime: null, sort: 'title' as const }
+    expect(wantsHidden(base)).toBe(false)
+    expect(wantsHidden({ ...base, q: '  ' })).toBe(false)
+    expect(catalogPool(shelf, all, false)).toEqual(shelf)
+    expect(wantsHidden({ ...base, q: 'fue' })).toBe(true)
+    const pool = catalogPool(shelf, all, true)
+    expect(pool.map((item) => item.id)).toEqual(['normal', 'cine', 'oculta'])
+    const found = filterMovies(pool, { ...base, q: 'ya se fue' })
+    expect(found.map((item) => item.id)).toEqual(['oculta'])
+  })
+
+  it('filtro de cartelera: en cines ahora, o todas las que pasaron por el cine (también ocultas)', () => {
+    const salio = movie({ id: 'salio', title: 'Catálogo que estuvo en cines', cinema_left_at: '2026-11-01T00:00:00Z' })
+    const all = [normal, enCines, oculta, salio]
+    const base = { q: '', genre: '', provider: '', type: '' as const, cinema: '' as const, minImdb: null, minRt: null, maxRuntime: null, sort: 'title' as const }
+    const shelf = [normal, enCines, salio]
+    expect(filterMovies(catalogPool(shelf, all, wantsHidden({ ...base, cinema: 'now' })), { ...base, cinema: 'now' }).map((item) => item.id)).toEqual(['cine'])
+    const todas = { ...base, cinema: 'all' as const }
+    expect(wantsHidden(todas)).toBe(true)
+    expect(filterMovies(catalogPool(shelf, all, true), todas).map((item) => item.id).sort()).toEqual(['cine', 'oculta', 'salio'])
+  })
+
+  it('una oculta vista sale en Vistas', () => {
+    expect(moviesOnShelf([oculta], [{ movie_id: 'oculta', status: 'watched' }], 'vistas').map((item) => item.id)).toEqual(['oculta'])
   })
 })
 

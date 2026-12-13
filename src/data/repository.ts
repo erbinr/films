@@ -76,6 +76,10 @@ export const MOVIE_COLUMNS = [
   'director',
   'main_cast',
   'created_at',
+  'catalog_visible',
+  'catalog_source',
+  'in_cinema',
+  'cinema_left_at',
 ] as const
 
 const AVAILABILITY_COLUMNS = 'id, movie_id, provider, type, price_eur, url, country, checked_at'
@@ -394,6 +398,10 @@ function mapMovie(row: MovieRow): MovieDetails {
     genres: movie.genres ?? [],
     main_cast: asMainCast(movie.main_cast),
     created_at: typeof movie.created_at === 'string' ? movie.created_at : null,
+    catalog_visible: movie.catalog_visible !== false,
+    catalog_source: movie.catalog_source === 'cinema' ? 'cinema' : 'catalog',
+    in_cinema: movie.in_cinema === true,
+    cinema_left_at: typeof movie.cinema_left_at === 'string' ? movie.cinema_left_at : null,
     availability,
   }
 }

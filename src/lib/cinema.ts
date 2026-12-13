@@ -1,5 +1,8 @@
 // Funciones de NOS: cómo se muestran y cuál es la próxima. Sin dependencias de React para poder probarlas.
 
+// El único cine que sigue Films (el mismo nombre que guarda el Worker en el cartel).
+export const CINEMA_NAME = 'Cinemas NOS Forum Madeira'
+
 export type CinemaSession = {
   date: string
   time: string

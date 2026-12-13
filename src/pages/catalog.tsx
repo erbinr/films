@@ -14,10 +14,10 @@ import { ExternalSearch } from '@/components/external-search'
 import { SorteoDialog } from '@/components/sorteo-dialog'
 import { PageState } from '@/components/page-state'
 import { PosterGridSkeleton } from '@/components/skeletons'
-import { filterMovies, isSortKey, moviesOnShelf } from '@/lib/catalog'
+import { catalogPool, filterMovies, isSortKey, moviesOnShelf, wantsHidden } from '@/lib/catalog'
 import { providerLabel } from '@/lib/providers'
 import { formatRuntimeShort, formatScore } from '@/lib/format'
-import type { CatalogFilters, Shelf, SortKey } from '@/lib/types'
+import type { CatalogFilters, CinemaFilter, Shelf, SortKey } from '@/lib/types'
 
 const SORT_STORAGE_KEY = 'films.catalog.orden'
 
@@ -40,7 +40,7 @@ export function CatalogPage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filters = readFilters(params)
   const shelf = readShelf(params.get('coleccion'))
-  const pool = shelfSource(catalog, shelf)
+  const pool = shelfSource(catalog, shelf, wantsHidden(filters))
   const genres = useMemo(
     () => [...new Set(pool.flatMap((movie) => movie.genres))].sort((a, b) => a.localeCompare(b, 'es')),
     [pool],
@@ -155,7 +155,12 @@ export function CatalogPage() {
                 )
               })}
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-x-2 gap-y-3 md:grid-cols-3 lg:grid-cols-6">
+            <div className="mt-4 grid grid-cols-2 gap-x-2 gap-y-3 md:grid-cols-4 lg:grid-cols-7">
+              <FilterSelect label="Cine" value={filters.cinema} onChange={(value) => update({ cine: value })}>
+                <option value="">Todas</option>
+                <option value="now">Solo en cines</option>
+                <option value="all">Pasaron por el cine</option>
+              </FilterSelect>
               <FilterSelect label="Dónde" value={filters.provider} onChange={(value) => update({ provider: value })}>
                 <option value="">Todas</option>
                 {providers.map((provider) => (
@@ -326,15 +331,18 @@ function FilterSelect({
 }
 
 // Parámetros de la URL que cuentan como filtro (el orden y la búsqueda no).
-const FILTER_KEYS = ['provider', 'genre', 'tipo', 'dura', 'imdb', 'rt'] as const
+const FILTER_KEYS = ['cine', 'provider', 'genre', 'tipo', 'dura', 'imdb', 'rt'] as const
 
 const TYPE_LABELS: Record<string, string> = { subscription: 'Suscripción', rent: 'Alquiler', buy: 'Compra' }
+
+const CINEMA_LABELS: Record<CinemaFilter, string> = { now: 'Solo en cines', all: 'Pasaron por el cine' }
 
 function activeFilters(
   filters: CatalogFilters,
   providerName: (provider: string) => string,
 ): { key: (typeof FILTER_KEYS)[number]; label: string }[] {
   const items: { key: (typeof FILTER_KEYS)[number]; label: string }[] = []
+  if (filters.cinema) items.push({ key: 'cine', label: CINEMA_LABELS[filters.cinema] })
   if (filters.provider) items.push({ key: 'provider', label: providerName(filters.provider) })
   if (filters.genre) items.push({ key: 'genre', label: genreLabel(filters.genre) })
   if (filters.type) items.push({ key: 'tipo', label: TYPE_LABELS[filters.type] ?? filters.type })
@@ -347,6 +355,7 @@ function activeFilters(
 function readFilters(params: URLSearchParams): CatalogFilters {
   const sort = params.get('orden')
   const type = params.get('tipo')
+  const cinema = params.get('cine')
   return {
     q: params.get('q') ?? '',
     provider: params.get('provider') ?? '',
@@ -355,6 +364,7 @@ function readFilters(params: URLSearchParams): CatalogFilters {
     minRt: numberParam(params.get('rt')),
     maxRuntime: numberParam(params.get('dura')),
     type: type === 'subscription' || type === 'rent' || type === 'buy' ? type : '',
+    cinema: cinema === 'now' || cinema === 'all' ? cinema : '',
     sort: isSortKey(sort) ? sort : (readStoredSort() ?? 'added'),
   }
 }
@@ -389,7 +399,9 @@ function numberParam(value: string | null): number | null {
 }
 
 
-function shelfSource(catalog: ReturnType<typeof useCatalog>, shelf: Shelf) {
+// Vistas enseña todo lo visto, también lo que ya salió de cartelera. En las demás, las fichas ocultas
+// solo aparecen al buscar por nombre o con el filtro «Pasaron por el cine».
+function shelfSource(catalog: ReturnType<typeof useCatalog>, shelf: Shelf, includeHidden: boolean) {
   if (shelf === 'vistas') return catalog.movies
-  return catalog.browseMovies
+  return catalogPool(catalog.shelfMovies, catalog.movies, includeHidden)
 }

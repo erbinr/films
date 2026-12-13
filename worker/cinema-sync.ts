@@ -81,6 +81,8 @@ export type SyncState = {
   films: BillFilm[]
   seen: string[]
   cache: Record<string, CacheEntry>
+  /** fetched_at del último cartel ya volcado al catálogo (films_movies). */
+  catalog_synced_for: string | null
 }
 
 export type CinemaProgress = {
@@ -98,6 +100,8 @@ export type SyncIO = {
   enrich: (listing: NosListing) => Promise<StoredMovie | null>
   ratings: (movie: StoredMovie) => Promise<StoredMovie>
   synopsis: (movie: StoredMovie, nosSynopsis: string | null) => Promise<StoredMovie>
+  /** Vuelca el cartel cerrado (y las fichas de carteles anteriores de la caché) al catálogo permanente. Una llamada RPC. */
+  catalog: (films: BillFilm[], cache: Record<string, CacheEntry>) => Promise<void>
   save: (state: SyncState) => Promise<void>
 }
 
@@ -124,7 +128,7 @@ export function needsRatings(movie: StoredMovie | null, canFetchRemote: boolean,
 }
 
 export function emptySync(): SyncState {
-  return { phase: 'ready', fetched_at: null, queue: [], films: [], seen: [], cache: {} }
+  return { phase: 'ready', fetched_at: null, queue: [], films: [], seen: [], cache: {}, catalog_synced_for: null }
 }
 
 export function isCinemaStale(fetchedAt: string | null, now = Date.now()): boolean {
@@ -135,6 +139,27 @@ export function isCinemaStale(fetchedAt: string | null, now = Date.now()): boole
 
 export function isFresh(state: SyncState, now = Date.now()): boolean {
   return state.phase === 'ready' && !isCinemaStale(state.fetched_at, now)
+}
+
+/** El cartel está cerrado y aún no se ha volcado al catálogo. */
+export function needsCatalogSync(state: SyncState): boolean {
+  if (state.phase !== 'ready' || !state.fetched_at) return false
+  if (!state.films.some((film) => film.movie)) return false
+  if (!state.catalog_synced_for) return true
+  return Date.parse(state.catalog_synced_for) !== Date.parse(state.fetched_at)
+}
+
+// Una llamada al catálogo y otra para guardar la marca. Si falla, se reintenta en el siguiente tick.
+async function syncCatalog(state: SyncState, io: SyncIO, budget: Budget): Promise<void> {
+  if (!needsCatalogSync(state) || budget.remaining() < 2) return
+  try {
+    await io.catalog(state.films, state.cache)
+  } catch (error) {
+    console.error(JSON.stringify({ message: 'cinema catalog sync failed', error: error instanceof Error ? error.message : 'unknown' }))
+    return
+  }
+  state.catalog_synced_for = state.fetched_at
+  await io.save(state)
 }
 
 export function cacheKey(listing: Pick<NosListing, 'title' | 'originalTitle' | 'year'>): string {
@@ -166,7 +191,10 @@ export async function advanceSync(
   const stale = !isFresh(state, now.getTime())
   const pendingWork = (film: (typeof state.films)[number]) =>
     needsRatings(film.movie, canFetchRemote) || needsSynopsis(film.movie)
-  if (!stale && !state.films.some(pendingWork)) return state
+  if (!stale && !state.films.some(pendingWork)) {
+    await syncCatalog(state, io, budget)
+    return state
+  }
 
   if (state.phase === 'ready' && stale) {
     if (budget.remaining() < 2) return state
@@ -251,6 +279,7 @@ export async function advanceSync(
         return state
       }
       await io.save(state)
+      await syncCatalog(state, io, budget)
       return state
     }
     const listing = listingFromFilm(next)
@@ -340,6 +369,7 @@ function cloneState(input: SyncState): SyncState {
     films: input.films.map((film) => ({ ...film, sessions: [...film.sessions] })),
     seen: [...input.seen],
     cache: { ...input.cache },
+    catalog_synced_for: input.catalog_synced_for,
   }
 }
 

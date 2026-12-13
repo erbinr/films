@@ -198,9 +198,11 @@ export function demoCatalog(): Pick<CatalogSnapshot, 'movies' | 'suggestions'> {
   return { movies, suggestions }
 }
 
+type CinemaFields = 'catalog_visible' | 'catalog_source' | 'in_cinema' | 'cinema_left_at'
+
 function movie(
   id: string,
-  fields: Omit<MovieDetails, 'id' | 'availability' | 'original_language' | 'title_es' | 'title_en' | 'created_at' | 'main_cast'> &
+  fields: Omit<MovieDetails, 'id' | 'availability' | 'original_language' | 'title_es' | 'title_en' | 'created_at' | 'main_cast' | CinemaFields> &
     Partial<Pick<MovieDetails, 'original_language' | 'title_es' | 'title_en' | 'created_at' | 'main_cast'>> & { availability: Availability[] },
 ): MovieDetails {
   return {
@@ -209,6 +211,10 @@ function movie(
     title_en: fields.title ?? null,
     created_at: '2026-03-01T00:00:00Z',
     main_cast: null,
+    catalog_visible: true,
+    catalog_source: 'catalog',
+    in_cinema: false,
+    cinema_left_at: null,
     ...fields,
     id,
     availability: fields.availability.map((row) => ({ ...row, movie_id: id })),

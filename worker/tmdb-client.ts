@@ -1,3 +1,4 @@
+import { countedFetch, type Meter } from './budget'
 import {
   TMDB_API,
   imageUrl,
@@ -43,7 +44,7 @@ export type MovieDraft = {
 }
 
 type CrewCredit = { job?: string; name?: string }
-type DetailsResponse = TmdbCountrySource & {
+export type DetailsResponse = TmdbCountrySource & {
   id?: number
   title?: string
   original_title?: string
@@ -59,6 +60,22 @@ type DetailsResponse = TmdbCountrySource & {
   external_ids?: { imdb_id?: string | null }
   translations?: { translations?: TmdbTranslation[] }
   'watch/providers'?: { results?: Record<string, TmdbRegion> }
+  videos?: { results?: TmdbVideo[] }
+}
+
+/**
+ * ingest: ficha nueva, pide también las traducciones para rellenar title_es/pt/en.
+ * refresh: la ficha ya existe y sus title_* están guardados; no se piden traducciones (title_* salen null y el llamador conserva los suyos).
+ */
+export type DraftMode = 'ingest' | 'refresh'
+
+/** Vídeos que pedimos con la ficha: inglés y sin idioma, lo mismo que filtra pickEnglishTrailer. */
+export const VIDEO_LANGUAGES = 'en,null'
+
+export function movieDetailsPath(tmdbId: number, mode: DraftMode): string {
+  const append = ['credits', 'external_ids', 'watch/providers', 'videos']
+  if (mode === 'ingest') append.splice(2, 0, 'translations')
+  return `/movie/${tmdbId}?language=es-ES&append_to_response=${append.join(',')}&include_video_language=${VIDEO_LANGUAGES}`
 }
 
 export class TmdbError extends Error {
@@ -69,23 +86,36 @@ export class TmdbError extends Error {
   }
 }
 
-export async function tmdbFetch(path: string, token: string, attempt = 0): Promise<unknown> {
-  const response = await fetch(`${TMDB_API}${path}`, {
+/**
+ * Petición a TMDB. Con `meter`, cada intento cuenta contra el presupuesto de la invocación y ante 429/5xx
+ * se hace como mucho 1 reintento corto (ver countedFetch). Sin meter (cinema, búsqueda, reparto) se mantienen
+ * los reintentos de siempre.
+ */
+export async function tmdbFetch(path: string, token: string, options: { meter?: Meter } = {}): Promise<unknown> {
+  const init = {
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
     },
-  })
-  if ((response.status === 429 || response.status >= 500) && attempt < 5) {
-    const retryAfter = Number(response.headers.get('Retry-After'))
-    const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 2 ** attempt
-    await delay(Math.min(seconds, 30) * 1000)
-    return tmdbFetch(path, token, attempt + 1)
   }
+  const response = options.meter
+    ? await countedFetch(options.meter, `${TMDB_API}${path}`, init)
+    : await legacyFetch(`${TMDB_API}${path}`, init)
   if (!response.ok) {
     throw new TmdbError(`TMDB respondió ${response.status} en ${path.split('?')[0]}`, response.status)
   }
   return response.json()
+}
+
+async function legacyFetch(url: string, init: RequestInit, attempt = 0): Promise<Response> {
+  const response = await fetch(url, init)
+  if ((response.status === 429 || response.status >= 500) && attempt < 5) {
+    const retryAfter = Number(response.headers.get('Retry-After'))
+    const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 2 ** attempt
+    await delay(Math.min(seconds, 30) * 1000)
+    return legacyFetch(url, init, attempt + 1)
+  }
+  return response
 }
 
 function delay(ms: number): Promise<void> {
@@ -95,12 +125,14 @@ function delay(ms: number): Promise<void> {
 export async function resolveTmdbId(
   token: string,
   input: { title?: string; year?: number; tmdb_id?: number; imdb_id?: string },
+  meter?: Meter,
 ): Promise<number> {
   if (input.tmdb_id != null) return input.tmdb_id
   if (input.imdb_id) {
     const found = (await tmdbFetch(
       `/find/${encodeURIComponent(input.imdb_id)}?external_source=imdb_id`,
       token,
+      { meter },
     )) as { movie_results?: { id?: number }[] }
     const id = found.movie_results?.[0]?.id
     if (id) return id
@@ -112,7 +144,7 @@ export async function resolveTmdbId(
     language: 'es-ES',
   })
   if (input.year != null) params.set('year', String(input.year))
-  const payload = (await tmdbFetch(`/search/movie?${params.toString()}`, token)) as {
+  const payload = (await tmdbFetch(`/search/movie?${params.toString()}`, token, { meter })) as {
     results?: TmdbSearchMovie[]
   }
   const hit = pickSearchHit(payload.results ?? [], input.title ?? '', input.year)
@@ -120,27 +152,34 @@ export async function resolveTmdbId(
   return hit.id
 }
 
-export async function loadMovieDraft(token: string, tmdbId: number): Promise<MovieDraft> {
-  const details = (await tmdbFetch(
-    `/movie/${tmdbId}?language=es-ES&append_to_response=credits,external_ids,translations,watch/providers`,
-    token,
-  )) as DetailsResponse
-  const videos = (await tmdbFetch(`/movie/${tmdbId}/videos?language=en-US`, token)) as {
-    results?: TmdbVideo[]
-  }
+export async function loadMovieDraft(
+  token: string,
+  tmdbId: number,
+  options: { mode?: DraftMode; meter?: Meter } = {},
+): Promise<MovieDraft> {
+  const mode = options.mode ?? 'ingest'
+  const details = (await tmdbFetch(movieDetailsPath(tmdbId, mode), token, { meter: options.meter })) as DetailsResponse
+  return draftFromDetails(tmdbId, details, mode)
+}
+
+/** Convierte la respuesta de /movie/{id} (con sus append) en la ficha que guardamos. Sin red. */
+export function draftFromDetails(tmdbId: number, details: DetailsResponse, mode: DraftMode): MovieDraft {
   const directors = (details.credits?.crew ?? [])
     .filter((person) => person.job === 'Director' && person.name)
     .map((person) => person.name as string)
-  const translations = details.translations?.translations ?? []
   const original = details.original_title?.trim() || details.title?.trim() || `TMDB ${tmdbId}`
-  const titles = await localizedTitles(token, tmdbId, translations, details.title)
+  const originalLanguage = details.original_language?.trim().toLowerCase() || null
+  const titles =
+    mode === 'ingest'
+      ? localizedTitles(details.translations?.translations ?? [], details.title, original, originalLanguage)
+      : { es: null, pt: null, en: null }
   const vote = typeof details.vote_average === 'number' ? Math.round(details.vote_average * 10) / 10 : null
   return {
     tmdb_id: tmdbId,
     imdb_id: details.external_ids?.imdb_id ?? null,
     title: original,
     original_title: original,
-    original_language: details.original_language?.trim().toLowerCase() || null,
+    original_language: originalLanguage,
     title_es: titles.es,
     title_pt: titles.pt,
     title_en: titles.en,
@@ -151,7 +190,7 @@ export async function loadMovieDraft(token: string, tmdbId: number): Promise<Mov
     overview: details.overview?.trim() ? details.overview.trim() : null,
     poster_url: imageUrl(details.poster_path, 'w780'),
     backdrop_url: imageUrl(details.backdrop_path, 'w1280'),
-    trailer_url: pickEnglishTrailer(videos.results ?? []),
+    trailer_url: pickEnglishTrailer(details.videos?.results ?? []),
     tmdb_vote_average: vote,
     director: directors.length > 0 ? directors.join(', ') : null,
     main_cast: pickMainCast(details.credits?.cast),
@@ -160,28 +199,20 @@ export async function loadMovieDraft(token: string, tmdbId: number): Promise<Mov
   }
 }
 
-async function localizedTitles(
-  token: string,
-  tmdbId: number,
+/**
+ * Títulos localizados sin llamadas extra: salen de las traducciones que ya vienen con la ficha.
+ * Sin traducción al inglés, una película en inglés usa su título original. Sin portugués queda null (la UI cae al original).
+ */
+export function localizedTitles(
   translations: TmdbTranslation[],
   spanishFromRequest: string | undefined,
-): Promise<{ es: string | null; pt: string | null; en: string | null }> {
-  let es = translationTitle(translations, 'es', ['ES', 'MX']) ?? blankToNull(spanishFromRequest)
-  let pt = translationTitle(translations, 'pt', ['PT', 'BR'])
-  let en = translationTitle(translations, 'en', ['US', 'GB'])
-  if (!es) es = await titleInLanguage(token, tmdbId, 'es-MX')
-  if (!pt) pt = (await titleInLanguage(token, tmdbId, 'pt-PT')) ?? (await titleInLanguage(token, tmdbId, 'pt-BR'))
-  if (!en) en = await titleInLanguage(token, tmdbId, 'en-US')
+  original: string,
+  originalLanguage: string | null,
+): { es: string | null; pt: string | null; en: string | null } {
+  const es = translationTitle(translations, 'es', ['ES', 'MX']) ?? blankToNull(spanishFromRequest)
+  const pt = translationTitle(translations, 'pt', ['PT', 'BR'])
+  const en = translationTitle(translations, 'en', ['US', 'GB']) ?? (originalLanguage === 'en' ? original : null)
   return { es, pt, en }
-}
-
-async function titleInLanguage(token: string, tmdbId: number, language: string): Promise<string | null> {
-  try {
-    const details = (await tmdbFetch(`/movie/${tmdbId}?language=${language}`, token)) as { title?: string }
-    return blankToNull(details.title)
-  } catch {
-    return null
-  }
 }
 
 function blankToNull(value: string | undefined): string | null {
@@ -189,6 +220,12 @@ function blankToNull(value: string | undefined): string | null {
   return trimmed ? trimmed : null
 }
 
+
+/** Solo el país de producción, con /movie/{id} sin append (modo relleno). */
+export async function loadCountryCode(token: string, tmdbId: number, meter?: Meter): Promise<string | null> {
+  const details = (await tmdbFetch(`/movie/${tmdbId}`, token, { meter })) as TmdbCountrySource
+  return pickCountry(details).code
+}
 
 export async function loadWatchProviders(token: string, tmdbId: number): Promise<Record<string, TmdbRegion>> {
   const payload = (await tmdbFetch(`/movie/${tmdbId}/watch/providers`, token)) as {
