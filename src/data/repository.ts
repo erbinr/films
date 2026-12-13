@@ -1,5 +1,5 @@
 import { demoCatalog } from '@/data/demo'
-import { MOVIE_COLUMNS, MOVIE_SELECT } from '@/data/movie-columns'
+import { MOVIE_SELECT } from '@/data/movie-columns'
 import { asRating } from '@/lib/rating'
 import { asMainCast } from '@/lib/cast'
 import { asNumber, todayInLisbon } from '@/lib/format'
