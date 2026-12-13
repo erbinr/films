@@ -28,6 +28,36 @@ export function moviesOnShelf(
   })
 }
 
+/**
+ * Lista principal del catálogo: lo que se puede ver en casa en el país elegido y lo que está ahora en la
+ * cartelera de NOS. Las fichas ocultas (salieron de cartelera sin plataforma) no salen aquí.
+ */
+export function isOnCatalogShelf(movie: MovieDetails, availableHere: boolean): boolean {
+  if (!movie.catalog_visible) return false
+  return availableHere || movie.in_cinema
+}
+
+/**
+ * Las ocultas entran al buscar por nombre (para abrir su ficha y marcarlas como vistas) y con el filtro
+ * «Pasaron por el cine».
+ */
+export function catalogPool(shelfMovies: MovieDetails[], allMovies: MovieDetails[], includeHidden: boolean): MovieDetails[] {
+  if (!includeHidden) return shelfMovies
+  const hidden = allMovies.filter((movie) => !movie.catalog_visible)
+  if (hidden.length === 0) return shelfMovies
+  const seen = new Set(shelfMovies.map((movie) => movie.id))
+  return [...shelfMovies, ...hidden.filter((movie) => !seen.has(movie.id))]
+}
+
+export function wantsHidden(filters: Pick<CatalogFilters, 'q' | 'cinema'>): boolean {
+  return filters.q.trim() !== '' || filters.cinema === 'all'
+}
+
+/** Pasó (o está) en la cartelera de NOS: entró por ella o estuvo en cines alguna vez. */
+export function wasInCinema(movie: MovieDetails): boolean {
+  return movie.in_cinema || movie.catalog_source === 'cinema' || movie.cinema_left_at != null
+}
+
 export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): MovieDetails[] {
   const query = fold(filters.q.trim())
   const matched = movies.filter((movie) => {
@@ -45,6 +75,8 @@ export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): M
         .join(' ')
       if (!fold(haystack).includes(query)) return false
     }
+    if (filters.cinema === 'now' && !movie.in_cinema) return false
+    if (filters.cinema === 'all' && !wasInCinema(movie)) return false
     if (filters.genre && !movie.genres.includes(filters.genre)) return false
     if (filters.provider && !movie.availability.some((row) => row.provider === filters.provider)) return false
     if (filters.type && !movie.availability.some((row) => row.type === filters.type)) return false

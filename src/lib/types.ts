@@ -37,6 +37,15 @@ export type Movie = {
   director: string | null
   main_cast: CastMember[] | null
   created_at: string | null
+  // false = salió de la cartelera de NOS sin oferta en ninguna plataforma: fuera de la lista principal,
+  // pero se encuentra buscando y su ficha se abre. Ver supabase/migrations/…_films_0016_cinema_catalog.sql.
+  catalog_visible: boolean
+  // Cómo entró: 'cinema' (cartelera NOS) o 'catalog' (todo lo demás). Solo las 'cinema' se ocultan solas.
+  catalog_source: 'catalog' | 'cinema'
+  // Está ahora en la cartelera de NOS Forum Madeira.
+  in_cinema: boolean
+  // Cuándo salió de cartelera por última vez (null si nunca salió).
+  cinema_left_at: string | null
 }
 
 export type Availability = {
@@ -121,5 +130,9 @@ export type CatalogFilters = {
   /** Duración máxima en minutos; las películas sin duración conocida no pasan el filtro. */
   maxRuntime: number | null
   type: '' | AvailabilityType
+  /** Cartelera de NOS: 'now' = en cines ahora; 'all' = todas las que pasaron por el cine, también las ocultas. */
+  cinema: '' | CinemaFilter
   sort: SortKey
 }
+
+export type CinemaFilter = 'now' | 'all'

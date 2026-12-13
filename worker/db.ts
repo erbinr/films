@@ -631,12 +631,13 @@ export type CinemaBillRow = {
   tmdb_cache: unknown
   phase: string
   fetched_at: string | null
+  catalog_synced_for?: string | null
 }
 
 export async function readCinemaBill(env: FilmsEnv, theaterId: string): Promise<CinemaBillRow | null> {
   const rows = await rest<CinemaBillRow[]>(
     env,
-    `films_cinema_bill?theater_id=eq.${encodeURIComponent(theaterId)}&select=theater_id,theater_name,theater_slug,city,source_url,films,queue,seen,tmdb_cache,phase,fetched_at`,
+    `films_cinema_bill?theater_id=eq.${encodeURIComponent(theaterId)}&select=theater_id,theater_name,theater_slug,city,source_url,films,queue,seen,tmdb_cache,phase,fetched_at,catalog_synced_for`,
     { method: 'GET' },
   )
   return rows[0] ?? null

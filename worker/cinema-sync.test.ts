@@ -5,6 +5,7 @@ import {
   advanceSync,
   cacheKey,
   emptySync,
+  needsCatalogSync,
   needsRatings,
   needsSynopsis,
   progressOf,
@@ -81,6 +82,9 @@ function ioFor(budget: Budget, listings: NosListing[], enrichCost: number): Sync
     async synopsis(movie) {
       return movie
     },
+    async catalog() {
+      if (!budget.charge()) throw new Error('presupuesto')
+    },
     async save() {
       if (!budget.charge()) throw new Error('presupuesto')
     },
@@ -127,6 +131,9 @@ describe('advanceSync', () => {
         async synopsis(movie) {
           calls += 1
           return movie
+        },
+        async catalog() {
+          calls += 1
         },
         async save() {
           calls += 1
@@ -222,6 +229,9 @@ describe('advanceSync', () => {
           if (!budget.charge()) throw new Error('presupuesto')
           return { ...movie, overview: nos, synopsis_source: 'nos' }
         },
+        async catalog() {
+          if (!budget.charge()) throw new Error('presupuesto')
+        },
         async save() {
           if (!budget.charge()) throw new Error('presupuesto')
         },
@@ -235,6 +245,122 @@ describe('advanceSync', () => {
     expect(next.films[0]?.movie?.overview).toBe('Texto NOS')
     expect(needsSynopsis(next.films[0]?.movie ?? null)).toBe(false)
     expect(budget.used).toBeLessThanOrEqual(SUBREQUEST_BUDGET)
+  })
+})
+
+describe('volcado al catálogo', () => {
+  function readyState(overrides: Partial<SyncState> = {}): SyncState {
+    return {
+      ...emptySync(),
+      phase: 'ready',
+      fetched_at: NOW.toISOString(),
+      films: [
+        {
+          nos_id: 'nos-1',
+          nos_title: 'Filme 1',
+          nos_original_title: 'Film 1',
+          nos_url: 'https://www.cinemas.nos.pt/filmes/film-1.html',
+          nos_poster_url: null,
+          nos_genre: 'Drama',
+          nos_synopsis: null,
+          year: 2026,
+          sessions: [{ date: '2026-11-14', time: '18:00', version: 'VO', format: '2D', room: 'Sala 1' }],
+          movie: movie(1),
+          tmdb_checked: true,
+        },
+      ],
+      ...overrides,
+    }
+  }
+
+  function countingIo(budget: Budget, failCatalog = false) {
+    const calls = { list: 0, catalog: 0, save: 0 }
+    const io: SyncIO = {
+      async list() {
+        calls.list += 1
+        return []
+      },
+      async sessions() {
+        return []
+      },
+      async enrich() {
+        return null
+      },
+      async ratings(item) {
+        return item
+      },
+      async synopsis(item) {
+        return item
+      },
+      async catalog() {
+        calls.catalog += 1
+        if (!budget.charge()) throw new Error('presupuesto')
+        if (failCatalog) throw new Error('Supabase 404')
+      },
+      async save() {
+        calls.save += 1
+        if (!budget.charge()) throw new Error('presupuesto')
+      },
+    }
+    return { io, calls }
+  }
+
+  it('vuelca al catálogo al cerrar el cartel y no repite en el siguiente tick', async () => {
+    const listings = [0, 1, 2].map(listing)
+    const { state } = await runUntilFresh(listings, 4)
+    expect(state.catalog_synced_for).toBe(state.fetched_at)
+    expect(needsCatalogSync(state)).toBe(false)
+
+    const budget = new Budget()
+    const { io, calls } = countingIo(budget)
+    await advanceSync(state, io, budget, NOW)
+    expect(calls).toEqual({ list: 0, catalog: 0, save: 0 })
+  })
+
+  it('un cartel fresco sin volcar (primer despliegue) solo gasta dos llamadas', async () => {
+    const budget = new Budget()
+    budget.charge()
+    const { io, calls } = countingIo(budget)
+    const next = await advanceSync(readyState(), io, budget, NOW)
+    expect(calls).toEqual({ list: 0, catalog: 1, save: 1 })
+    expect(budget.used).toBe(3)
+    expect(next.catalog_synced_for).toBe(NOW.toISOString())
+  })
+
+  it('si el volcado falla, no lo marca y lo reintenta en el siguiente tick', async () => {
+    const budget = new Budget()
+    const failing = countingIo(budget, true)
+    const failed = await advanceSync(readyState(), failing.io, budget, NOW)
+    expect(failing.calls.save).toBe(0)
+    expect(failed.catalog_synced_for).toBeNull()
+    expect(needsCatalogSync(failed)).toBe(true)
+
+    const retryBudget = new Budget()
+    const retry = countingIo(retryBudget)
+    const next = await advanceSync(failed, retry.io, retryBudget, NOW)
+    expect(retry.calls.catalog).toBe(1)
+    expect(next.catalog_synced_for).toBe(NOW.toISOString())
+  })
+
+  it('no vuelca sin presupuesto para la llamada y la marca', async () => {
+    const budget = new Budget(1)
+    const { io, calls } = countingIo(budget)
+    const next = await advanceSync(readyState(), io, budget, NOW)
+    expect(calls.catalog).toBe(0)
+    expect(needsCatalogSync(next)).toBe(true)
+  })
+
+  it('un cartel sin fichas TMDB no llama al catálogo', () => {
+    const state = readyState()
+    const film = state.films[0]
+    if (film) film.movie = null
+    expect(needsCatalogSync(state)).toBe(false)
+  })
+
+  it('un cartel nuevo vuelve a pedir volcado aunque el anterior estuviera volcado', () => {
+    const state = readyState({ catalog_synced_for: '2026-11-14T05:00:00.000Z' })
+    expect(needsCatalogSync(state)).toBe(true)
+    expect(needsCatalogSync({ ...state, catalog_synced_for: '2026-11-14T12:00:00+00:00' })).toBe(false)
   })
 })
 
