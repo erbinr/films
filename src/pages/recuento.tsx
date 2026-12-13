@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FilmIcon } from 'lucide-react'
+import { FilmIcon, ImageDownIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/auth-context'
 import { useCatalog } from '@/catalog/catalog-context'
@@ -14,8 +14,9 @@ import { usePrefs } from '@/prefs/prefs-context'
 import { formatRating, todayInLisbon } from '@/lib/format'
 import { bothLoved, bothWatchlists } from '@/lib/household'
 import { buildRecuento, recuentoPeriods } from '@/lib/recuento'
-import { buildStories, type StoryPoster } from '@/lib/stories'
-import { recordStories, shareOrDownload, videoSupported } from '@/lib/stories-video'
+import { buildStories, type StoryPoster, type SummaryStory } from '@/lib/stories'
+import { recordStories, renderSummaryPhoto, shareOrDownload, videoSupported } from '@/lib/stories-video'
+import { enrichWrappedRatings } from '@/lib/wrapped'
 
 export function RecuentoPage() {
   const { user } = useAuth()
@@ -26,34 +27,61 @@ export function RecuentoPage() {
   const shared = household != null && scope === 'household'
   const { wrapped, loading, error } = useWrapped(year, shared ? 'household' : 'me')
   const [exporting, setExporting] = useState<number | null>(null)
+  const [savingPhoto, setSavingPhoto] = useState(false)
   const period = recuentoPeriods().find((item) => item.half === 'year')
   const mine = useMemo(() => (period ? buildRecuento(catalog.movies, catalog.statuses, period) : null), [catalog.movies, catalog.statuses, period])
   const sharedList = household ? bothWatchlists(catalog.browseMovies, catalog.statuses, catalog.partnerStatuses) : []
   const sharedLoved = household ? bothLoved(catalog.movies, catalog.statuses, catalog.partnerStatuses) : []
 
+  const scopeStatuses = useMemo(
+    () => [...catalog.statuses, ...(shared ? catalog.partnerStatuses : [])],
+    [catalog.partnerStatuses, catalog.statuses, shared],
+  )
+  const enriched = useMemo(
+    () => (wrapped ? enrichWrappedRatings(wrapped, catalog.movies, scopeStatuses) : null),
+    [catalog.movies, scopeStatuses, wrapped],
+  )
+
   const lookup = (movieId: string): StoryPoster | null => {
     const movie = catalog.movieFor(movieId)
     return movie ? { title: primaryTitle(movie), poster: movie.poster_url } : null
   }
-  const watchedIds = new Set(
-    [...catalog.statuses, ...(shared ? catalog.partnerStatuses : [])].filter((row) => row.status === 'watched').map((row) => row.movie_id),
-  )
+  const watchedIds = new Set(scopeStatuses.filter((row) => row.status === 'watched').map((row) => row.movie_id))
   const directorPosters = (director: string): StoryPoster[] =>
     catalog.movies
       .filter((movie) => watchedIds.has(movie.id) && movie.director?.split(',').some((name) => name.trim() === director || director.includes(name.trim())))
       .map((movie) => ({ title: primaryTitle(movie), poster: movie.poster_url }))
-  const stories = wrapped && wrapped.movies > 0 ? buildStories(wrapped, shared, lookup, directorPosters) : []
+
+  const stories = enriched && enriched.movies > 0 ? buildStories(enriched, shared, lookup, directorPosters) : []
+  const summaryStory = stories.find((story): story is SummaryStory => story.kind === 'summary') ?? null
 
   async function exportVideo() {
+    if (!enriched) return
     setExporting(0)
     try {
-      const file = await recordStories(stories, (share) => setExporting(share))
+      // Semilla fresca al exportar para que las equivalencias de horas varíen entre personas y exportaciones.
+      const seed = Math.floor(Math.random() * 1_000_000)
+      const exportDeck = buildStories(enriched, shared, lookup, directorPosters, { seed })
+      const file = await recordStories(exportDeck, (share) => setExporting(share))
       const result = await shareOrDownload(file)
       if (result === 'downloaded') toast('Video descargado')
     } catch (caught) {
       toast.error(caught instanceof Error ? caught.message : 'No se pudo armar el video.')
     } finally {
       setExporting(null)
+    }
+  }
+
+  async function saveSummaryPhoto(summary: SummaryStory) {
+    setSavingPhoto(true)
+    try {
+      const file = await renderSummaryPhoto(summary)
+      const result = await shareOrDownload(file)
+      if (result === 'downloaded') toast('Foto guardada')
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar la foto.')
+    } finally {
+      setSavingPhoto(false)
     }
   }
 
@@ -80,12 +108,26 @@ export function RecuentoPage() {
             ) : (
               <span />
             )}
-            {stories.length > 1 && videoSupported() && (
-              <Button type="button" variant="secondary" className="h-10" disabled={exporting != null} onClick={() => void exportVideo()}>
-                <FilmIcon />
-                {exporting != null ? `Grabando ${Math.round(exporting * 100)} %` : 'Exportar video'}
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {summaryStory && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-10"
+                  disabled={savingPhoto}
+                  onClick={() => void saveSummaryPhoto(summaryStory)}
+                >
+                  <ImageDownIcon />
+                  {savingPhoto ? 'Guardando…' : 'Guardar foto'}
+                </Button>
+              )}
+              {stories.length > 1 && videoSupported() && (
+                <Button type="button" variant="secondary" className="h-10" disabled={exporting != null} onClick={() => void exportVideo()}>
+                  <FilmIcon />
+                  {exporting != null ? `Grabando ${Math.round(exporting * 100)} %` : 'Exportar video'}
+                </Button>
+              )}
+            </div>
           </div>
           {loading ? (
             <div className="mt-4 flex gap-3 overflow-hidden" aria-busy="true">
@@ -96,7 +138,7 @@ export function RecuentoPage() {
           ) : error ? (
             <p className="mt-5 text-muted-foreground">{error}</p>
           ) : stories.length > 0 ? (
-            <RecuentoStories stories={stories} />
+            <RecuentoStories stories={stories} onSavePhoto={(summary) => void saveSummaryPhoto(summary)} savingPhoto={savingPhoto} />
           ) : (
             <p className="mt-5 max-w-lg text-muted-foreground">
               Todavía no hay visionados en {year}. Cuentan los que marcan con «La vi» o «La vi en el cine».
