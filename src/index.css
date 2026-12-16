@@ -266,6 +266,87 @@
 }
 @keyframes snow-pile { from { transform: scaleY(0.25) } to { transform: scaleY(1) } }
 
+/* Temporada: Santa cruza la pantalla en su trineo. Solo el trineo recibe toques. */
+.sleigh-lane {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 26;
+}
+.sleigh {
+  position: absolute;
+  left: 0;
+  width: clamp(200px, 58vw, 300px);
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+  animation: sleigh-ltr linear forwards;
+}
+.sleigh[data-dir='rtl'] { animation-name: sleigh-rtl; }
+.sleigh[data-dir='rtl'] svg { transform: scaleX(-1); }
+@keyframes sleigh-ltr { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(100vw, 0, 0); } }
+@keyframes sleigh-rtl { from { transform: translate3d(100vw, 0, 0); } to { transform: translate3d(-100%, 0, 0); } }
+.sleigh-fly {
+  display: block;
+  filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.35));
+  animation: sleigh-fly 1.8s ease-in-out infinite alternate;
+}
+@keyframes sleigh-fly { from { transform: translateY(-5px) rotate(-1.5deg); } to { transform: translateY(5px) rotate(1deg); } }
+.sleigh-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  translate: -50% 0;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: #f4efe6;
+  color: #a3202a;
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 0.3rem 0.8rem;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
+  animation: sleigh-bubble 0.25s ease-out both;
+}
+@keyframes sleigh-bubble { from { opacity: 0; transform: translateY(6px) scale(0.85); } to { opacity: 1; transform: none; } }
+/* Galope: las patas delanteras se estiran hacia adelante y barren hacia atrás; las traseras empujan. */
+.deer-leg, .deer-shin { transform-origin: 0 0; animation: 0.48s linear infinite; }
+.deer-leg-front { animation-name: deer-leg-front; }
+.deer-leg-back { animation-name: deer-leg-back; }
+.deer-shin-front { animation-name: deer-shin-front; }
+.deer-shin-back { animation-name: deer-shin-back; }
+.deer-body { animation: deer-body 0.48s ease-in-out infinite; }
+@keyframes deer-leg-front {
+  0% { transform: rotate(-48deg); }
+  45% { transform: rotate(28deg); }
+  70% { transform: rotate(18deg); }
+  100% { transform: rotate(-48deg); }
+}
+@keyframes deer-shin-front {
+  0% { transform: rotate(-10deg); }
+  45% { transform: rotate(0deg); }
+  70% { transform: rotate(80deg); }
+  100% { transform: rotate(-10deg); }
+}
+@keyframes deer-leg-back {
+  0% { transform: rotate(-22deg); }
+  45% { transform: rotate(42deg); }
+  75% { transform: rotate(10deg); }
+  100% { transform: rotate(-22deg); }
+}
+@keyframes deer-shin-back {
+  0% { transform: rotate(-30deg); }
+  45% { transform: rotate(-12deg); }
+  75% { transform: rotate(-70deg); }
+  100% { transform: rotate(-30deg); }
+}
+@keyframes deer-body { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+
 /* Recuento: cotufas cayendo en el primer cartón y entradas dinámicas. */
 .popcorn-field {
   position: absolute;
@@ -315,5 +396,6 @@
   .splash-word { opacity: 1; }
   .snowfall { display: none; }
   .snow-cap { animation: none; }
+  .sleigh-lane { display: none; }
   .popcorn-piece, .story-pop, .story-slide-left, .story-slide-right { animation: none; }
 }
