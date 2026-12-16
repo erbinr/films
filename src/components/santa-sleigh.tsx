@@ -47,12 +47,12 @@ export function SantaSleigh() {
     setPass(null)
   }
 
+  // El globo sale siempre al tocarlo; el sonido, si el navegador lo deja.
   const laugh = () => {
-    const ms = playHoHoHo()
-    if (!ms) return
+    void playHoHoHo()
     setLaughing(true)
     window.clearTimeout(laughTimer.current)
-    laughTimer.current = window.setTimeout(() => setLaughing(false), ms + 250)
+    laughTimer.current = window.setTimeout(() => setLaughing(false), 1_600)
   }
 
   return (
@@ -64,7 +64,7 @@ export function SantaSleigh() {
         className="sleigh"
         data-dir={pass.direction}
         style={{ top: `${pass.topPct}%`, animationDuration: `${pass.durationMs}ms` }}
-        onPointerDown={laugh}
+        onClick={laugh}
         onAnimationEnd={finish}
       >
         {laughing && <span className="sleigh-bubble">¡Ho, ho, ho!</span>}

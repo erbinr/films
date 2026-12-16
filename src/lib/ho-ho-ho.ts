@@ -82,11 +82,31 @@ function syllable(ctx: AudioContext, out: AudioNode, start: number, pitch: numbe
   vibrato.stop(end + 0.02)
 }
 
-/** Suena «ho, ho, ho». Debe llamarse desde un toque (los navegadores móviles solo dejan sonar así). */
-export function playHoHoHo(): number {
+// iOS solo deja arrancar el audio dentro de un toque «completo» (al levantar el dedo, `click`), no en
+// `pointerdown`. Además hay que reanudar el contexto y sonar algo en ese mismo instante para desbloquearlo.
+function unlock(ctx: AudioContext) {
+  const silent = ctx.createBufferSource()
+  silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
+  silent.connect(ctx.destination)
+  silent.start(0)
+}
+
+/**
+ * Suena «ho, ho, ho». Hay que llamarla de forma síncrona desde un `click` (los navegadores móviles, y sobre
+ * todo iOS, solo dejan sonar así). Devuelve lo que dura en ms, o 0 si no se pudo o ya estaba sonando.
+ */
+export async function playHoHoHo(): Promise<number> {
   const ctx = audioContext()
   if (!ctx) return 0
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (ctx.state !== 'running') {
+    unlock(ctx)
+    try {
+      await ctx.resume()
+    } catch {
+      return 0
+    }
+  }
+  if (ctx.state !== 'running') return 0
   const now = ctx.currentTime
   if (now < busyUntil) return 0
   const start = now + 0.03
