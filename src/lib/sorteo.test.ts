@@ -4,6 +4,9 @@ import {
   isHorrorMovie,
   mergeHouseholdStatuses,
   readSorteoOptions,
+  writeSorteoOptions,
+  clampCount,
+  defaultSorteoOptions,
   runtimeLabel,
   shuffle,
   sorteoCandidates,
@@ -66,7 +69,7 @@ const status = (movieId: string, value: UserStatus['status']): UserStatus => ({
   created_at: '2026-01-01T00:00:00Z',
 })
 
-const options = (patch: Partial<SorteoOptions> = {}): SorteoOptions => ({ forTwo: false, genres: [], maxRuntime: null, includeBuy: false, ...patch })
+const options = (patch: Partial<SorteoOptions> = {}): SorteoOptions => ({ forTwo: false, genres: [], maxRuntime: null, includeBuy: false, count: 1, ai: false, ...patch })
 
 const rows = [
   movie({ id: 'drama', genres: ['Drama'], runtime: 100, availability: [offer('netflix')] }),
@@ -124,8 +127,21 @@ describe('opciones', () => {
       genres: ['Drama'],
       maxRuntime: null,
       includeBuy: true,
+      count: 1,
+      ai: true,
     })
     expect(readSorteoOptions({ getItem: () => 'x' }).maxRuntime).toBe(150)
+  })
+  it('«¿Cuántas opciones?» va de 1 a 4, por defecto 1, y se recuerda', () => {
+    expect(defaultSorteoOptions.count).toBe(1)
+    expect(readSorteoOptions({ getItem: () => '{"count":3,"ai":false}' })).toMatchObject({ count: 3, ai: false })
+    expect(readSorteoOptions({ getItem: () => '{"count":9}' }).count).toBe(4)
+    expect(readSorteoOptions({ getItem: () => '{"count":0}' }).count).toBe(1)
+    expect(readSorteoOptions({ getItem: () => '{"count":"x"}' }).count).toBe(1)
+    expect([clampCount(2.4), clampCount(-1), clampCount(null), clampCount(4)]).toEqual([2, 1, 1, 4])
+    let saved = ''
+    writeSorteoOptions({ setItem: (_key, value) => (saved = value) }, { ...defaultSorteoOptions, count: 2 })
+    expect(readSorteoOptions({ getItem: () => saved }).count).toBe(2)
   })
 })
 

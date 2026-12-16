@@ -24,13 +24,17 @@
   // Opcional, para IMDb y Rotten Tomatoes en Cinema: OMDB_API_KEY.
   // Avisos Web Push: VAPID_PRIVATE_KEY (secreto). VAPID_PUBLIC_KEY puede ir en vars.
   // VAPID_SUBJECT, por defecto https://films.erbinr.com.
+  // Sorteo con IA (solo Erbin y Vane), secretos opcionales: GEMINI_API_KEY y ANTHROPIC_API_KEY.
+  // GEMINI_MODEL y CLAUDE_MODEL eligen el modelo de cada proveedor sin tocar código.
   // No están en secrets.required a propósito: el primer `wrangler deploy` tiene que
   // funcionar solo con CLOUDFLARE_API_TOKEN, antes de crear los secretos.
   "vars": {
     "SUPABASE_URL": "https://dfqftitrqwylvuidkefz.supabase.co",
     "GOOGLE_CLIENT_ID": "865751711590-jkel1rcteaddsu5dcjm5ote3aoofmshv.apps.googleusercontent.com",
     "VAPID_PUBLIC_KEY": "BPzXJ-UKzXvu9He8iMc-xazjRWGvdzvsr5fW1iKEff1EU89X_5tD-pZ6LvMjeUBkJV1EcnB5C_gtsxOsPC2eR0g",
-    "VAPID_SUBJECT": "https://films.erbinr.com"
+    "VAPID_SUBJECT": "https://films.erbinr.com",
+    "GEMINI_MODEL": "gemini-3.1-flash-lite",
+    "CLAUDE_MODEL": "claude-haiku-5-5"
   },
   "assets": {
     "directory": "./dist",

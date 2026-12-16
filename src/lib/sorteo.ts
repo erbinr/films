@@ -9,10 +9,24 @@ export type SorteoOptions = {
   /** Minutos como máximo; null = sin límite. */
   maxRuntime: number | null
   includeBuy: boolean
+  /** Cuántas películas elige el sorteo con IA (1 a 4). El sorteo al azar elige siempre una. */
+  count: number
+  /** Solo Erbin y Vane: sortear con IA (true) o al azar de siempre (false). */
+  ai: boolean
 }
 
 
-export const defaultSorteoOptions: SorteoOptions = { forTwo: true, genres: [], maxRuntime: 150, includeBuy: false }
+export const defaultSorteoOptions: SorteoOptions = { forTwo: true, genres: [], maxRuntime: 150, includeBuy: false, count: 1, ai: true }
+
+export const MIN_COUNT = 1
+export const MAX_COUNT = 4
+
+/** Cantidad del sorteo con IA: entero de 1 a 4; cualquier otra cosa vuelve a 1. */
+export function clampCount(value: unknown): number {
+  const number = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(number)) return MIN_COUNT
+  return Math.min(MAX_COUNT, Math.max(MIN_COUNT, Math.round(number)))
+}
 
 const HORROR = /terror|horror/
 
@@ -81,6 +95,8 @@ export function readSorteoOptions(storage: Pick<Storage, 'getItem'> | null): Sor
       genres: Array.isArray(value.genres) ? value.genres.filter((genre): genre is string => typeof genre === 'string') : [],
       maxRuntime: value.maxRuntime === null || typeof value.maxRuntime === 'number' ? value.maxRuntime : defaultSorteoOptions.maxRuntime,
       includeBuy: value.includeBuy === true,
+      count: value.count === undefined ? defaultSorteoOptions.count : clampCount(value.count),
+      ai: typeof value.ai === 'boolean' ? value.ai : defaultSorteoOptions.ai,
     }
   } catch {
     return defaultSorteoOptions
