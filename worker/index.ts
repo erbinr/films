@@ -11,6 +11,7 @@ import { normalizeRegionCode, syncRegion } from './region'
 import { loadUserSignals } from './signals'
 import { parseIngestBody, parseRefreshBody } from './tmdb'
 import { authorizeUser } from './user-auth'
+import { handleAiMessage, handleAiStart, handleAiStatus } from './ai-sorteo'
 
 type SecretEnv = Env & {
   TMDB_READ_TOKEN: string
@@ -20,6 +21,9 @@ type SecretEnv = Env & {
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   VAPID_SUBJECT?: string
+  // Sorteo con IA (opcionales): sin clave, ese proveedor no se puede elegir.
+  GEMINI_API_KEY?: string
+  ANTHROPIC_API_KEY?: string
 }
 
 const JSON_HEADERS = {
@@ -44,6 +48,10 @@ export default {
     if (regionMatch && request.method === 'GET') return handleRegion(request, env, regionMatch[1] ?? '')
     if (url.pathname === '/api/search' && request.method === 'GET') return handleSearch(request, env)
     if (url.pathname === '/api/movies' && request.method === 'POST') return handleAddMovie(request, env)
+    if (url.pathname === '/api/ai/status' && request.method === 'GET') return handleAiStatus(request, env)
+    if (url.pathname === '/api/ai/sorteo' && request.method === 'POST') return handleAiStart(request, env)
+    const aiMessage = /^\/api\/ai\/sorteo\/([0-9a-fA-F-]{36})$/.exec(url.pathname)
+    if (aiMessage && request.method === 'POST') return handleAiMessage(request, env, aiMessage[1] ?? '')
     if (url.pathname === '/api/notifications/test' && request.method === 'POST') return handleNotificationTest(request, env)
     if (url.pathname === '/api/admin/ingest') return handleIngest(request, env)
     if (url.pathname === '/api/admin/refresh') return handleRefresh(request, env)

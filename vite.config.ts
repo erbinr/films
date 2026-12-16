@@ -12,7 +12,7 @@ const packageVersion = (JSON.parse(readFileSync(new URL('./package.json', import
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(packageVersion || '0.21.0'),
+    __APP_VERSION__: JSON.stringify(packageVersion || '0.22.0'),
     __BUILD_ID__: JSON.stringify(buildId),
     __BUILD_DATE__: JSON.stringify(buildDate),
   },

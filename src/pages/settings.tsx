@@ -10,6 +10,8 @@ import { currentPushSubscription, pushSupported, subscribePush, unsubscribePush 
 import { authHeaders } from '@/lib/session'
 import { AvailabilityAlerts } from '@/components/availability-alerts'
 import { WatchReview } from '@/components/watch-review'
+import { AiSettings } from '@/components/ai-settings'
+import { isAiUser } from '@/lib/ai-sorteo'
 import { todayInLisbon } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -128,6 +130,12 @@ export function SettingsPage() {
           note="El recuento solo cuenta lo que está en el diario. Marca cuáles de tus vistas vieron este año, en casa o en el cine; se apuntan con un día al azar del año que puedes cambiar. Las que dejes en «No» no cuentan."
         >
           <WatchReview />
+        </Group>
+      )}
+
+      {logged && user && isAiUser(user.id) && (
+        <Group title="Sorteo con IA" note="En «¿Qué vemos?», la IA elige entre todas las candidatas y explica por qué. Solo pueden usarlo ustedes dos.">
+          <AiSettings userId={user.id} />
         </Group>
       )}
 

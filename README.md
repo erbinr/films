@@ -90,11 +90,13 @@ Cada `secret put` crea una versión y la publica.
 | `TMDB_READ_TOKEN` | Read access token v4 de TMDB (https://www.themoviedb.org/settings/api). El Worker lo manda como `Authorization: Bearer`. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role del proyecto. Solo en el Worker. Escribe `films_movies`, `films_availability` y `films_daily_suggestions`. |
 | `INGEST_TOKEN` | Un secreto largo que eliges tú. Protege `POST /api/admin/ingest` y `POST /api/admin/refresh`. |
+| `GEMINI_API_KEY` | Opcional. Clave de Gemini (Google AI Studio) para el sorteo con IA. Sin ella, Gemini no se puede elegir. |
+| `ANTHROPIC_API_KEY` | Opcional. Clave de la API de Claude para el sorteo con IA. Sin ella, Claude no se puede elegir. |
 | `OMDB_API_KEY` | Opcional. Clave de https://www.omdbapi.com/apikey.aspx. El cine la usa para IMDb y Rotten Tomatoes. Sin ella, solo salen si la película ya está en el catálogo. |
 
 Para `wrangler dev`, copia `.dev.vars.example` a `.dev.vars` y rellena los tres. `.dev.vars` no se commitea.
 
-`SUPABASE_URL` sí va en `wrangler.jsonc` porque es pública.
+`SUPABASE_URL` sí va en `wrangler.jsonc` porque es pública. También `GEMINI_MODEL` y `CLAUDE_MODEL` (modelo de cada proveedor del sorteo con IA): se cambian ahí sin tocar código. Los precios por modelo están en `worker/ai-pricing.ts`.
 
 ## Desplegar
 

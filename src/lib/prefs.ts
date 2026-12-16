@@ -1,4 +1,4 @@
-import { isHorrorMovie } from '@/lib/sorteo'
+import { isHorrorMovie } from './sorteo'
 import type { MovieDetails } from '@/lib/types'
 
 export type HousePrefs = {
