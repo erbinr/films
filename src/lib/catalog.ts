@@ -55,7 +55,19 @@ export function wantsHidden(filters: Pick<CatalogFilters, 'q' | 'cinema'>): bool
 
 /** Pasó (o está) en la cartelera de NOS: entró por ella o estuvo en cines alguna vez. */
 export function wasInCinema(movie: MovieDetails): boolean {
-  return movie.in_cinema || movie.catalog_source === 'cinema' || movie.cinema_left_at != null
+  return (
+    movie.in_cinema ||
+    movie.catalog_source === 'cinema' ||
+    movie.cinema_first_seen_at != null ||
+    movie.cinema_left_at != null
+  )
+}
+
+/** Marca en el snapshot local que la ficha pasó por el cine (si no lo estaba ya), para que el filtro cambie sin recargar. */
+export function withCinemaSeen(movies: MovieDetails[], movieId: string, seenAt: string): MovieDetails[] {
+  return movies.map((movie) =>
+    movie.id === movieId && movie.cinema_first_seen_at == null ? { ...movie, cinema_first_seen_at: seenAt } : movie,
+  )
 }
 
 export function filterMovies(movies: MovieDetails[], filters: CatalogFilters): MovieDetails[] {

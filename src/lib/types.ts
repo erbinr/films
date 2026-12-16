@@ -46,6 +46,8 @@ export type Movie = {
   in_cinema: boolean
   // Cuándo salió de cartelera por última vez (null si nunca salió).
   cinema_left_at: string | null
+  // Primera vez que se supo que estuvo en la cartelera de NOS o que se vio en un cine (nunca vuelve a null).
+  cinema_first_seen_at: string | null
 }
 
 export type Availability = {

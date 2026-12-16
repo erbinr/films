@@ -198,7 +198,7 @@ export function demoCatalog(): Pick<CatalogSnapshot, 'movies' | 'suggestions'> {
   return { movies, suggestions }
 }
 
-type CinemaFields = 'catalog_visible' | 'catalog_source' | 'in_cinema' | 'cinema_left_at'
+type CinemaFields = 'catalog_visible' | 'catalog_source' | 'in_cinema' | 'cinema_left_at' | 'cinema_first_seen_at'
 
 function movie(
   id: string,
@@ -215,6 +215,7 @@ function movie(
     catalog_source: 'catalog',
     in_cinema: false,
     cinema_left_at: null,
+    cinema_first_seen_at: null,
     ...fields,
     id,
     availability: fields.availability.map((row) => ({ ...row, movie_id: id })),

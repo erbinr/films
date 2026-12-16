@@ -36,6 +36,7 @@ const movie = (patch: Partial<MovieDetails> & { id: string }): MovieDetails => (
   catalog_source: 'catalog',
   in_cinema: false,
   cinema_left_at: null,
+  cinema_first_seen_at: null,
   tmdb_vote_average: 7,
   director: 'Alguien',
   main_cast: null,

@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/auth/auth-context'
 import { usePrefs } from '@/prefs/prefs-context'
 import { demoRepository, supabaseRepository, type FilmsRepository } from '@/data/repository'
-import { isOnCatalogShelf, pickSuggestionDate, suggestionsForDate } from '@/lib/catalog'
+import { isOnCatalogShelf, pickSuggestionDate, suggestionsForDate, withCinemaSeen } from '@/lib/catalog'
 import { todayInLisbon } from '@/lib/format'
 import { readQueue, readSnapshot, readWatchQueue, writeQueue, writeSnapshot, writeWatchQueue } from '@/lib/offline-store'
 import { availabilityInCountry, isAvailableInCountry, passesHousePrefs } from '@/lib/prefs'
@@ -306,11 +306,17 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     [restoreStatus, snapshot.statuses, statusByMovie, user, writeStatus],
   )
 
+  // Una visita al cine marca la ficha como «pasó por el cine» en el snapshot local (el trigger lo hace en la base).
+  const markCinemaSeen = useCallback((movieId: string, watchedAt: string) => {
+    setSnapshot((state) => ({ ...state, movies: withCinemaSeen(state.movies, movieId, watchedAt) }))
+  }, [])
+
   const markTogether = useCallback(
-    async (movieId: string, watchedAt: string, memberIds: string[]) => {
+    async (movieId: string, watchedAt: string, memberIds: string[], venue?: 'home' | 'cinema') => {
       try {
         const marked = await repo.markWatchedTogether(movieId, watchedAt, memberIds)
         if (marked.length === 0) return
+        if (venue === 'cinema') markCinemaSeen(movieId, watchedAt)
         const now = new Date().toISOString()
         setSnapshot((state) => {
           const others = state.partnerStatuses.filter((row) => !(row.movie_id === movieId && marked.includes(row.user_id)))
@@ -332,7 +338,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         toast.error('Tu nota está guardada, pero no se pudo marcar para el resto del hogar.')
       }
     },
-    [repo],
+    [markCinemaSeen, repo],
   )
 
   // Apunta el visionado. Sin red se queda en la cola y sale al volver la conexión.
@@ -376,15 +382,16 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         putRow(movieId, saved)
         toast(`Nota ${score} de 10`)
         if (log) void logWatch(log)
+        if (log?.venue === 'cinema') markCinemaSeen(movieId, new Date(`${log.watchedOn}T12:00:00Z`).toISOString())
         if (together.length > 0 && saved && !saved.id.startsWith('pending-')) {
-          void markTogether(movieId, saved.watched_at ?? watchedAt, together)
+          void markTogether(movieId, saved.watched_at ?? watchedAt, together, watch?.venue)
         }
       } catch (caught) {
         setSnapshot((state) => ({ ...state, statuses: previous }))
         toast.error(caught instanceof Error ? caught.message : 'No se pudo guardar la nota')
       }
     },
-    [logWatch, markTogether, snapshot.statuses, statusByMovie, user, writeStatus],
+    [logWatch, markCinemaSeen, markTogether, snapshot.statuses, statusByMovie, user, writeStatus],
   )
 
   const patchStatus = useCallback(
