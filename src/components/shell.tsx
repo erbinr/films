@@ -5,6 +5,7 @@ import { useCatalog } from '@/catalog/catalog-context'
 import { usePrefs } from '@/prefs/prefs-context'
 import { Logo } from '@/components/logo'
 import { OfflineNotice } from '@/components/offline-notice'
+import { SantaSleigh } from '@/components/santa-sleigh'
 import { Snowfall, SnowCap } from '@/components/season'
 import { Splash } from '@/components/splash'
 import { TmdbNotice } from '@/components/tmdb-notice'
@@ -77,6 +78,7 @@ export function Shell() {
         <TmdbNotice />
       </div>
       {snow && <Snowfall />}
+      {snow && <SantaSleigh />}
       <nav
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-[#15110d]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         aria-label="Secciones"
