@@ -116,5 +116,7 @@ private struct Stack<Root: View>: View {
                     .background(Color.sala)
                 }
         }
+        // Al volver, las portadas están como siempre.
+        .onChange(of: router[keyPath: path]) { router.revealed = nil }
     }
 }

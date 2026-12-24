@@ -33,9 +33,8 @@ final class RecorridoTests: XCTestCase {
         app.buttons["Seguir sin cuenta"].tap()
 
         cover.tap()
-        capture("13-revelada", after: 1)
-        cover.tap()
-        XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió. Portada: \(cover.exists ? cover.label : "no está")")
+        app.buttons["ver-ficha"].tap()
+        XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió")
         capture("06-ficha")
         app.swipeUp()
         capture("07-ficha-abajo")
@@ -108,7 +107,7 @@ final class RecorridoTests: XCTestCase {
         tab("Hoy")
         waitForToday()
         element("portada").tap()
-        element("portada").tap()
+        app.buttons["ver-ficha"].tap()
         XCTAssertTrue(app.buttons["marcar-vista"].waitForExistence(timeout: 10), "La ficha no abrió")
         app.buttons["marcar-vista"].tap()
         let slider = app.sliders["nota"]
@@ -164,6 +163,8 @@ final class RecorridoTests: XCTestCase {
         capture("42-sorteando", after: 1)
         XCTAssertTrue(app.buttons["Otra"].waitForExistence(timeout: 15), "El sorteo no terminó")
         capture("43-elegida", after: 1)
+        app.buttons["Ver ficha"].tap()
+        XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió desde el sorteo")
     }
 
     func testPerfilYRepaso() {

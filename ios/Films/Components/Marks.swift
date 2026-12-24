@@ -56,21 +56,33 @@ struct RevealPoster: View {
     var body: some View {
         let marks = Marks(movie: movie, account: account, router: router)
         let open = router.revealed == key
-        Button { if open { show() } else { withAnimation(.easeOut(duration: 0.15)) { router.revealed = key } } } label: {
+        Button { withAnimation(.easeOut(duration: 0.15)) { router.revealed = key } } label: {
             Poster(url: movie.posterURL, title: movie.primaryTitle)
                 .overlay {
                     LinearGradient(colors: [.black.opacity(0.62), .black.opacity(0.3), .black.opacity(0.82)], startPoint: .top, endPoint: .bottom)
                         .clipShape(.rect(cornerRadius: Metrics.posterRadius))
                         .opacity(open ? 1 : 0)
                 }
-                .overlay(alignment: .bottom) {
-                    if open { Text("Ver ficha").font(.sans(13, .semibold)).foregroundStyle(.pantalla).padding(.bottom, 13) }
-                }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(open ? "Abrir la ficha de \(movie.primaryTitle)" : "\(movie.primaryTitle): ver acciones")
+        .accessibilityLabel("\(movie.primaryTitle): ver acciones")
         .accessibilityAction(named: "Ver ficha") { show() }
         .accessibilityIdentifier("portada")
+        .accessibilityHidden(open)
+        .overlay {
+            // El segundo toque es un enlace que cubre toda la portada.
+            if open {
+                NavigationLink(value: Route.movie(movie.id)) {
+                    Text("Ver ficha").font(.sans(13, .semibold)).foregroundStyle(.pantalla).padding(.bottom, 13)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Abrir la ficha de \(movie.primaryTitle)")
+                .accessibilityIdentifier("ver-ficha")
+                .transition(.opacity)
+            }
+        }
         .overlay(alignment: .topTrailing) { if !open { MarkBadge(status: marks.status) } }
         .overlay(alignment: .top) {
             if open {
@@ -91,10 +103,7 @@ struct RevealPoster: View {
         .sensoryFeedback(.selection, trigger: open) { _, now in now }
     }
 
-    private func show() {
-        router.revealed = nil
-        router.open(.movie(movie.id))
-    }
+    private func show() { router.open(.movie(movie.id)) }
 
     private func round(_ icon: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
