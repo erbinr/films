@@ -45,16 +45,16 @@ struct RootView: View {
         ZStack {
             TabView(selection: $router.tab) {
                 Tab("Hoy", systemImage: "house", value: AppTab.today) {
-                    Stack(path: $router.todayPath) { TodayView() }
+                    Stack(path: \.todayPath) { TodayView() }
                 }
                 Tab("Catálogo", systemImage: "square.grid.2x2", value: AppTab.catalog) {
-                    Stack(path: $router.catalogPath) { CatalogView() }
+                    Stack(path: \.catalogPath) { CatalogView() }
                 }
                 Tab("Listas", systemImage: "bookmark", value: AppTab.lists) {
-                    Stack(path: $router.listsPath) { ListsView() }
+                    Stack(path: \.listsPath) { ListsView() }
                 }
                 Tab("Perfil", systemImage: "person.crop.circle", value: AppTab.profile) {
-                    Stack(path: $router.profilePath) { ProfileView() }
+                    Stack(path: \.profilePath) { ProfileView() }
                 }
             }
             SeasonLayer()
@@ -93,11 +93,14 @@ struct RootView: View {
 
 /// Pila de navegación de una pestaña, con los destinos comunes.
 private struct Stack<Root: View>: View {
-    @Binding var path: [Route]
+    let path: ReferenceWritableKeyPath<Router, [Route]>
     @ViewBuilder var root: Root
+    @Environment(Router.self) private var router
 
     var body: some View {
-        NavigationStack(path: $path) {
+        // Se lee aquí para que la pila se entere también cuando la ruta cambia desde el código, no solo desde un enlace.
+        _ = router[keyPath: path]
+        NavigationStack(path: Binding(get: { router[keyPath: path] }, set: { router[keyPath: path] = $0 })) {
             root
                 .toolbar(.hidden, for: .navigationBar)
                 .background(Color.sala)

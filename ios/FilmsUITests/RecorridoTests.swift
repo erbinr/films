@@ -35,7 +35,7 @@ final class RecorridoTests: XCTestCase {
         cover.tap()
         capture("13-revelada", after: 1)
         cover.tap()
-        XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió")
+        XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió. Portada: \(cover.exists ? cover.label : "no está")")
         capture("06-ficha")
         app.swipeUp()
         capture("07-ficha-abajo")
@@ -118,6 +118,17 @@ final class RecorridoTests: XCTestCase {
         app.buttons["Guardar nota"].tap()
         XCTAssertTrue(slider.waitForNonExistence(timeout: 5), "La nota no se cerró")
         capture("25-ficha-vista", after: 1)
+    }
+
+    func testFichaDesdeVistas() {
+        launch("-demo")
+        tab("Listas")
+        XCTAssertTrue(element("pelicula").waitForExistence(timeout: 30), "Para ver no cargó")
+        app.buttons["Vistas"].firstMatch.tap()
+        let title = app.buttons.matching(identifier: "vista").firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió desde el diario")
     }
 
     func testRecuento() {
