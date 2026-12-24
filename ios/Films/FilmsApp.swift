@@ -99,7 +99,7 @@ private struct Stack<Root: View>: View {
 
     var body: some View {
         // Se lee aquí para que la pila se entere también cuando la ruta cambia desde el código, no solo desde un enlace.
-        _ = router[keyPath: path]
+        let _ = router[keyPath: path]
         NavigationStack(path: Binding(get: { router[keyPath: path] }, set: { router[keyPath: path] = $0 })) {
             root
                 .toolbar(.hidden, for: .navigationBar)
