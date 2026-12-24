@@ -4,11 +4,9 @@ import Security
 
 /// La sesión vive en el llavero: no sale en copias de seguridad ni pasa a otro teléfono.
 nonisolated enum Keychain {
-    private static let query: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword,
-        kSecAttrService: "com.erbinr.films",
-        kSecAttrAccount: "sesion",
-    ]
+    private static var query: [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.erbinr.films", kSecAttrAccount: "sesion"]
+    }
 
     static func load() -> Session? {
         var found: CFTypeRef?
