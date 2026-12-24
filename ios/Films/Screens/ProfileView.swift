@@ -15,7 +15,7 @@ struct ProfileView: View {
                     Text("Sin sesión: lo que elijas queda en este iPhone.").font(.sans(15)).foregroundStyle(.acomodador)
                 }
                 group("Gustos") {
-                    Row("Ocultar terror") { Toggle("Ocultar terror", isOn: $settings.prefs.hideHorror).labelsHidden() }
+                    Row("Ocultar terror") { Toggle("Ocultar terror", isOn: $settings.prefs.hideHorror).labelsHidden().padding(.trailing, 2) }
                     Row("IMDb mínimo") {
                         Choice("IMDb mínimo", selection: $settings.prefs.minIMDb, options: [nil, 7, 7.5, 8]) { $0.map { "\(Format.score($0))+" } ?? "Sin mínimo" }
                     }
@@ -113,6 +113,7 @@ private struct Choice<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [Value]
     let label: (Value) -> String
+    @Environment(\.accent) private var accent
 
     init(_ title: String, selection: Binding<Value>, options: [Value], label: @escaping (Value) -> String) {
         self.title = title
@@ -122,9 +123,21 @@ private struct Choice<Value: Hashable>: View {
     }
 
     var body: some View {
-        Picker(title, selection: $selection) {
-            ForEach(options, id: \.self) { Text(label($0)).tag($0) }
+        Menu {
+            Picker(title, selection: $selection) {
+                ForEach(options, id: \.self) { Text(label($0)).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(label(selection))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .medium))
+            }
+            .font(.sans(15))
+            .foregroundStyle(accent)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
-        .labelsHidden()
+        .accessibilityLabel(title)
+        .accessibilityValue(label(selection))
     }
 }

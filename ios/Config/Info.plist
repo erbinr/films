@@ -5,6 +5,7 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>FilmsFraunces-Display.ttf</string>
+		<string>FilmsFraunces-Regular.ttf</string>
 		<string>FilmsFraunces-Text.ttf</string>
 		<string>FilmsOutfit-Regular.ttf</string>
 		<string>FilmsOutfit-Medium.ttf</string>

@@ -155,7 +155,7 @@ struct SectionTitle: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.display(25)).foregroundStyle(.pantalla).accessibilityAddTraits(.isHeader)
+        Text(text).font(.serifRegular(25)).foregroundStyle(.pantalla).accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -65,6 +65,8 @@ nonisolated extension EnvironmentValues {
 // Fraunces para títulos y Outfit para el resto. Escalan con el tamaño de texto del sistema.
 nonisolated extension Font {
     static func display(_ size: CGFloat) -> Font { .custom("FilmsFraunces-Display", size: size, relativeTo: .title) }
+    /// Títulos de sección y frases: Fraunces sin negrita.
+    static func serifRegular(_ size: CGFloat) -> Font { .custom("FilmsFraunces-Regular", size: size, relativeTo: .body) }
     static func serif(_ size: CGFloat) -> Font { .custom("FilmsFraunces-Text", size: size, relativeTo: .body) }
 
     static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {

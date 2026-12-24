@@ -48,11 +48,10 @@ struct TodayView: View {
                     .accessibilityIdentifier("sugerencia")
                 }
             }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Metrics.margin)
         }
         .scrollIndicators(.hidden)
         .defaultScrollAnchor(.center, for: .alignment)
-        .contentMargins(.horizontal, Metrics.margin, for: .scrollContent)
         .padding(.horizontal, -Metrics.margin)
     }
 
@@ -80,7 +79,7 @@ struct TodayView: View {
             Button("Ver ficha") { router.open(.movie(movie.id)) }.buttonStyle(PrimaryButtonStyle())
         }
         if let reason = pick.reason {
-            Text(reason).font(.serif(19)).lineSpacing(3).foregroundStyle(.pantalla)
+            Text(reason).font(.serifRegular(19)).lineSpacing(3).foregroundStyle(.pantalla)
         }
         if let overview = movie.overview, !overview.isEmpty {
             Synopsis(text: overview).id(movie.id)
