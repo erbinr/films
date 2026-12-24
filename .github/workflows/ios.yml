@@ -38,7 +38,8 @@ jobs:
             -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tee build.log
       - name: Errores de compilación
         if: failure()
-        run: grep -E "error:" build.log | sort -u | head -40 | sed -E "s#^$PWD/##; s#^([^:]+):([0-9]+):[0-9]+: error: (.*)#::error file=ios/\1,line=\2::\3#"
+        run: |
+          grep -E "error:" build.log | sort -u | head -40 | sed -E "s#^$PWD/##; s#^([^:]+):([0-9]+):[0-9]+: error: (.*)#::error file=ios/\1,line=\2::\3#"
       - name: Recorrer la app
         run: |
           DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone [0-9]+ Pro$"))] | last | .udid')
@@ -47,7 +48,8 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: Fallos del recorrido
         if: failure()
-        run: grep -E "error:" test.log | sort -u | head -20 | sed -E "s/^/::error::/"
+        run: |
+          grep -E "error:" test.log | sort -u | head -20 | sed -E "s/^/::error::/"
       - name: Sacar las capturas
         if: always()
         run: |
