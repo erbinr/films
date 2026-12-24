@@ -87,7 +87,9 @@ private struct Sessions: View {
         let today = Format.today()
         let now = Format.time()
         let days = film.days(from: today)
-        if let shown = days.first(where: { $0.day == day }) ?? days.first {
+        // Si las de hoy ya empezaron, se abre el próximo día con funciones.
+        let start = day ?? film.next(today: today, now: now)?.date
+        if let shown = days.first(where: { $0.day == start }) ?? days.first {
             VStack(alignment: .leading, spacing: 9) {
                 SectionTitle("Funciones")
                 ScrollView(.horizontal) {

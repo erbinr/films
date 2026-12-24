@@ -154,7 +154,6 @@ private struct DiaryRow: View {
                     Poster(url: movie.posterURL, title: movie.primaryTitle, size: .thumb).frame(width: 48)
                 }
                 .buttonStyle(.plain)
-                .zoomSource(movie.id)
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Button { router.open(.movie(movie.id)) } label: {

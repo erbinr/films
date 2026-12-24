@@ -91,11 +91,10 @@ struct RootView: View {
     }
 }
 
-/// Pila de navegación de una pestaña, con los destinos comunes. La ficha crece desde la portada que se tocó.
+/// Pila de navegación de una pestaña, con los destinos comunes.
 private struct Stack<Root: View>: View {
     @Binding var path: [Route]
     @ViewBuilder var root: Root
-    @Namespace private var zoom
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -105,7 +104,7 @@ private struct Stack<Root: View>: View {
                 .navigationDestination(for: Route.self) { route in
                     Group {
                         switch route {
-                        case .movie(let id): MovieView(movieId: id).navigationTransition(.zoom(sourceID: id, in: zoom))
+                        case .movie(let id): MovieView(movieId: id)
                         case .person(let id): PersonView(personId: id)
                         case .list(let id): ListView(listId: id)
                         case .review: ReviewView()
@@ -114,6 +113,5 @@ private struct Stack<Root: View>: View {
                     .background(Color.sala)
                 }
         }
-        .environment(\.zoomSpace, zoom)
     }
 }

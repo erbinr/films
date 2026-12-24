@@ -67,7 +67,7 @@ struct ReviewView: View {
                 .opacity(choices.isEmpty ? 0.6 : 1)
                 .padding(.horizontal, Metrics.margin)
                 .padding(.vertical, 9)
-                .background { LinearGradient(colors: [.sala.opacity(0), .sala], startPoint: .top, endPoint: .center).ignoresSafeArea() }
+                .background(Color.sala)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -116,10 +116,12 @@ struct ReviewView: View {
         for (id, choice) in picked {
             let members = together ? Diary.companions(movieId: id, members: others.map(\.id), partner: account.library.partnerStatuses, marks: marks) : []
             // Las que fallen siguen en la lista para reintentar.
-            if (try? await account.addToDiary(id, day: choice.day, venue: choice.venue, members: members)) != nil { saved += 1 }
+            if (try? await account.addToDiary(id, day: choice.day, venue: choice.venue, members: members)) != nil {
+                saved += 1
+                choices[id] = nil
+            }
         }
         saving = false
-        choices = [:]
         account.toast = saved == picked.count
             ? Toast(text: saved == 1 ? "1 película apuntada en tu \(year)" : "\(saved) películas apuntadas en tu \(year)")
             : Toast(text: "No se pudieron apuntar \(picked.count - saved). Inténtalo otra vez.", failed: true)

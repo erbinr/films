@@ -60,8 +60,6 @@ nonisolated enum Accent: String, CaseIterable, Identifiable {
 
 nonisolated extension EnvironmentValues {
     @Entry var accent: Color = Accent.gold.color
-    /// Espacio en el que la portada se convierte en ficha.
-    @Entry var zoomSpace: Namespace.ID?
 }
 
 // Fraunces para títulos y Outfit para el resto. Escalan con el tamaño de texto del sistema.

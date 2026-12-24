@@ -43,20 +43,8 @@ private struct RootScreen: ViewModifier {
     }
 }
 
-private struct ZoomSource: ViewModifier {
-    let id: String
-    @Environment(\.zoomSpace) private var space
-
-    func body(content: Content) -> some View {
-        if let space { content.matchedTransitionSource(id: id, in: space) } else { content }
-    }
-}
-
 extension View {
     func rootScreen() -> some View { modifier(RootScreen()) }
-
-    /// La portada desde la que se abre la ficha: la ficha crece desde ella y vuelve a ella.
-    func zoomSource(_ movieId: String) -> some View { modifier(ZoomSource(id: movieId)) }
 }
 
 /// Superficie agrupada, como las listas de Ajustes de iOS con los colores de la sala.

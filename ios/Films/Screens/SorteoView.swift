@@ -208,7 +208,7 @@ private struct SpinView: View {
                 .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(accent, lineWidth: 2) }
             frame(at + 1).frame(width: 92).opacity(0.3)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement()
         .accessibilityLabel("Sorteando")
         .sensoryFeedback(.impact(weight: .light), trigger: at)

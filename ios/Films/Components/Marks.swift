@@ -88,7 +88,6 @@ struct RevealPoster: View {
             Button("Ver ficha", systemImage: "film") { show() }
             MarksMenu(marks: marks)
         }
-        .zoomSource(movie.id)
         .sensoryFeedback(.selection, trigger: open) { _, now in now }
     }
 

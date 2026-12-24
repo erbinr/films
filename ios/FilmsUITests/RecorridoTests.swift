@@ -33,6 +33,7 @@ final class RecorridoTests: XCTestCase {
         app.buttons["Seguir sin cuenta"].tap()
 
         cover.tap()
+        capture("13-revelada", after: 1)
         cover.tap()
         XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió")
         capture("06-ficha")
@@ -56,6 +57,15 @@ final class RecorridoTests: XCTestCase {
         person.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label ENDSWITH 'en Films'")).firstMatch.waitForExistence(timeout: 5))
         capture("09-persona")
+    }
+
+    func testFichaDesdeElTitulo() {
+        launch()
+        tab("Catálogo")
+        XCTAssertTrue(element("pelicula").waitForExistence(timeout: 30), "El catálogo no cargó")
+        element("pelicula").tap()
+        XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió")
+        capture("14-ficha")
     }
 
     func testHoyTrailerYCine() {
