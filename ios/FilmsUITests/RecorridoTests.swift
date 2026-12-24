@@ -10,6 +10,8 @@ final class RecorridoTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_PT"]
         app.launch()
+        // La pantalla de arranque tapa las pestañas mientras dura.
+        XCTAssertTrue(wait(10) { !self.app.otherElements["Abriendo Films"].exists && self.app.tabBars.firstMatch.isHittable }, "El arranque no terminó")
     }
 
     func testCatalogoFiltrosYFicha() {
