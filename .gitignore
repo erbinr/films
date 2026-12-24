@@ -38,3 +38,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# iOS
+ios/build
+ios/FilmsCore/.build
+xcuserdata

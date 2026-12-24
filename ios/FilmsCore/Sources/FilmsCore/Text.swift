@@ -1,0 +1,181 @@
+import Foundation
+
+extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+private let spanish = Locale(identifier: "es")
+private let lisbon = TimeZone(identifier: "Europe/Lisbon")!
+
+/// Comparación sin mayúsculas ni tildes: «penelope» encuentra a «Penélope».
+public func fold(_ value: String) -> String {
+    value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: spanish)
+}
+
+// MARK: Títulos
+
+public struct TitleLine: Hashable, Sendable {
+    public let label: String
+    public let text: String
+}
+
+extension Movie {
+    /// El título grande es el original.
+    public var primaryTitle: String {
+        (originalTitle?.trimmed.nonEmpty ?? title).trimmed
+    }
+
+    /// Debajo, las otras dos lenguas entre ES, PT y EN, sin repetir.
+    public var secondaryTitles: [TitleLine] {
+        let wanted: [(String, String?)]
+        switch (originalLanguage ?? "").lowercased() {
+        case "en": wanted = [("ES", titleES), ("PT", titlePT)]
+        case "es": wanted = [("PT", titlePT), ("EN", titleEN)]
+        case "pt": wanted = [("ES", titleES), ("EN", titleEN)]
+        default: wanted = [("ES", titleES), ("EN", titleEN)]
+        }
+        func key(_ text: String) -> String {
+            text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        var seen: Set<String> = [key(primaryTitle)]
+        return wanted.compactMap { label, value in
+            guard let text = value?.trimmed.nonEmpty, seen.insert(key(text)).inserted else { return nil }
+            return TitleLine(label: label, text: text)
+        }
+    }
+}
+
+// MARK: Cifras y fechas
+
+public enum Format {
+    public static func score(_ value: Double) -> String {
+        String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+    }
+
+    public static func euro(_ value: Double) -> String {
+        String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",") + " €"
+    }
+
+    /// «2 h 24», «1 h», «45 min».
+    public static func runtime(_ minutes: Int?) -> String? {
+        guard let minutes, minutes > 0 else { return nil }
+        let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
+        if hours == 0 { return "\(rest) min" }
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest < 10 ? "0" : "")\(rest)"
+    }
+
+    /// Día de hoy en Lisboa, AAAA-MM-DD, como lo guarda la base.
+    public static func today(_ now: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = lisbon
+        return iso(calendar.dateComponents([.year, .month, .day], from: now))
+    }
+
+    public static func day(_ iso: String, adding days: Int) -> String {
+        guard let date = noon(iso) else { return iso }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let moved = calendar.date(byAdding: .day, value: days, to: date) ?? date
+        return self.iso(calendar.dateComponents([.year, .month, .day], from: moved))
+    }
+
+    private static let months = [
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+    ]
+
+    /// «24 de diciembre»
+    public static func longDate(_ iso: String) -> String {
+        let parts = iso.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, (1...12).contains(parts[1]) else { return iso }
+        return "\(parts[2]) de \(months[parts[1] - 1])"
+    }
+
+    /// «hace 5 minutos», «ayer»…
+    public static func age(since date: Date, now: Date = Date()) -> String {
+        let minutes = max(0, Int((now.timeIntervalSince(date) / 60).rounded()))
+        if minutes < 2 { return "hace un momento" }
+        if minutes < 60 { return "hace \(minutes) minutos" }
+        let hours = Int((Double(minutes) / 60).rounded())
+        if hours < 24 { return hours == 1 ? "hace una hora" : "hace \(hours) horas" }
+        let days = Int((Double(hours) / 24).rounded())
+        return days == 1 ? "ayer" : "hace \(days) días"
+    }
+
+    private static func iso(_ parts: DateComponents) -> String {
+        String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    private static func noon(_ iso: String) -> Date? {
+        let parts = iso.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+    }
+}
+
+/// Los géneros llegan de TMDB en español de España; se muestran en español latino.
+public func genreLabel(_ name: String) -> String {
+    switch name {
+    case "Suspense": "Suspenso"
+    case "Película de TV": "Película para TV"
+    default: name
+    }
+}
+
+// MARK: Notas
+
+public struct ScoreItem: Hashable, Sendable {
+    public let label: String
+    public let value: String
+}
+
+extension Movie {
+    /// IMDb y RT; si no hay ninguna, Metacritic; si tampoco, TMDB. En corto, RT solo si falta IMDb.
+    public func scores(short: Bool = false) -> [ScoreItem] {
+        var items: [ScoreItem] = []
+        if let imdbRating { items.append(ScoreItem(label: "IMDb", value: Format.score(imdbRating))) }
+        if let rtScore, !(short && imdbRating != nil) { items.append(ScoreItem(label: "RT", value: String(Int(rtScore)))) }
+        if !items.isEmpty { return items }
+        if let metascore { return [ScoreItem(label: "MC", value: String(Int(metascore)))] }
+        if let tmdbVoteAverage, tmdbVoteAverage > 0 { return [ScoreItem(label: "TMDB", value: Format.score(tmdbVoteAverage))] }
+        return []
+    }
+
+    /// «2024 · 2 h 24 · US»
+    public var facts: String {
+        [year.map(String.init), Format.runtime(runtime), countryCode].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+// MARK: Enlaces de imagen y tráiler
+
+public enum PosterSize: Sendable {
+    case thumb, card, hero
+
+    var width: String {
+        switch self {
+        case .thumb: "w185"
+        case .card: "w342"
+        case .hero: "w1280"
+        }
+    }
+}
+
+public func posterURL(_ url: String?, size: PosterSize = .card) -> URL? {
+    guard let url else { return nil }
+    let sized = url.replacingOccurrences(
+        of: #"^(https://image\.tmdb\.org/t/p/)w\d+/"#, with: "$1\(size.width)/", options: .regularExpression)
+    return URL(string: sized)
+}
+
+public func youtubeId(_ url: String?) -> String? {
+    guard let url, let parsed = URLComponents(string: url), let host = parsed.host else { return nil }
+    if host == "youtu.be" { return String(parsed.path.dropFirst()).nonEmpty }
+    guard host.hasSuffix("youtube.com") || host.hasSuffix("youtube-nocookie.com") else { return nil }
+    let path = parsed.path.split(separator: "/")
+    if path.first == "embed" { return path.count > 1 ? String(path[1]) : nil }
+    return parsed.queryItems?.first { $0.name == "v" }?.value?.nonEmpty
+}
