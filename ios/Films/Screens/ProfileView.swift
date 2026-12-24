@@ -186,7 +186,7 @@ private struct AIPanel: View {
     var body: some View {
         Panel(title: "Sorteo con IA", note: "En «¿Qué vemos?», la IA elige entre todas las candidatas y explica por qué. El gasto es de los dos juntos, en dólares.") {
             if let status {
-                Segmented("Proveedor de IA", selection: Binding(get: { status.active ?? status.preferred ?? .gemini }, set: choose), options: AI.Provider.allCases) {
+                Segmented("Proveedor de IA", selection: Binding(get: { status.active ?? status.preferred ?? .gemini }, set: { choose($0) }), options: AI.Provider.allCases) {
                     status.available.has($0) ? $0.label : "\($0.label) (sin clave)"
                 }
                 .padding(.vertical, 11)
@@ -241,7 +241,7 @@ private struct AlertsPanel: View {
         let push = Push.shared
         Panel(title: "Avisos", note: "«Desaparece de una plataforma» llega cuando la oferta ya no está; no hay fecha de salida anticipada.") {
             Row("Recibir avisos en este iPhone") {
-                Toggle("Recibir avisos en este iPhone", isOn: Binding(get: { push.isOn }, set: toggle)).labelsHidden().tint(accent).disabled(push.busy)
+                Toggle("Recibir avisos en este iPhone", isOn: Binding(get: { push.isOn }, set: { toggle($0) })).labelsHidden().tint(accent).disabled(push.busy)
             }
             if push.isOn {
                 kind("Llega una de Para ver", \.arrivals)
