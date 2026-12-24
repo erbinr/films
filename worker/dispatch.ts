@@ -5,6 +5,7 @@ import type { FilmsEnv } from './db'
 import { refreshStale, type RefreshSummary } from './ingest'
 import { supabaseJobStore, type JobStore } from './job-runs'
 import { dispatchAvailabilityNotifications, dispatchCinemaWeek, dispatchDailyPicks } from './notify'
+import type { ApnsEnv } from './apns'
 import type { PushEnv } from './push'
 import {
   periodKeyFor,
@@ -178,7 +179,8 @@ function messageOf(error: unknown): string {
 // ---------- Cableado real ----------
 
 export type DispatchEnv = FilmsEnv &
-  PushEnv & {
+  PushEnv &
+  ApnsEnv & {
     TMDB_READ_TOKEN: string
     OMDB_API_KEY?: string
   }

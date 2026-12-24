@@ -1,10 +1,11 @@
 import FilmsCore
 import SwiftUI
 
+/// Filtros en una hoja a media altura: el catálogo se sigue viendo detrás y responde a cada cambio.
 struct FilterPanel: View {
     let pool: [Movie]
     let count: Int
-    let close: () -> Void
+    @Environment(\.dismiss) private var dismiss
     @Environment(Settings.self) private var settings
     @Environment(CatalogStore.self) private var catalog
     @Environment(Router.self) private var router
@@ -17,50 +18,50 @@ struct FilterPanel: View {
             .sorted { providerLabel($0, names: catalog.providerNames) < providerLabel($1, names: catalog.providerNames) }
         var cleared = router.filters
         let _ = cleared.clear()
-        VStack(alignment: .leading, spacing: 17) {
-            VStack(alignment: .leading, spacing: 9) {
-                Text("Ordenar por").font(.sans(13)).foregroundStyle(.acomodador)
-                FlowLayout(spacing: 6) {
-                    ForEach(SortKey.allCases, id: \.self) { sort in
-                        let on = router.filters.sort == sort
-                        Button(sort.label) { router.filters.sort = sort }
-                            .buttonStyle(.plain)
-                            .font(.sans(13, on ? .medium : .regular))
-                            .foregroundStyle(on ? .sala : .acomodador)
-                            .padding(.horizontal, 15)
-                            .frame(minHeight: 38)
-                            .background(on ? .pantalla : .palco, in: .capsule)
-                            .accessibilityAddTraits(on ? .isSelected : [])
+        ScrollView {
+            VStack(alignment: .leading, spacing: 21) {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Ordenar por").font(.sans(13)).foregroundStyle(.acomodador)
+                    FlowLayout(spacing: 6) {
+                        ForEach(SortKey.allCases, id: \.self) { sort in
+                            Chip(sort.label, on: router.filters.sort == sort) { router.filters.sort = sort }
+                        }
                     }
                 }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible())], spacing: 13) {
+                    FilterMenu("Cine", all: "Todas", selection: $router.filters.cinema, options: CinemaFilter.allCases) { $0.label }
+                    FilterMenu("Dónde", all: "Todas", selection: $router.filters.provider, options: providers) { providerLabel($0, names: catalog.providerNames) }
+                    FilterMenu("Género", all: "Todos", selection: $router.filters.genre, options: genres) { genreLabel($0) }
+                    FilterMenu("Tipo", all: "Todos", selection: $router.filters.type, options: OfferType.allCases) { $0.label }
+                    FilterMenu("Duración", all: "Cualquiera", selection: $router.filters.maxRuntime, options: [100, 120, 150]) { "Hasta \(Format.runtime($0) ?? "")" }
+                    FilterMenu("IMDb", all: "Cualquiera", selection: $router.filters.minIMDb, options: [7, 7.5, 8]) { "\(Format.score($0))+" }
+                    FilterMenu("Rotten Tomatoes", all: "Cualquiera", selection: $router.filters.minRT, options: [80, 90, 95]) { "\(Int($0))+" }
+                }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible())], spacing: 13) {
-                FilterMenu("Cine", all: "Todas", selection: $router.filters.cinema, options: CinemaFilter.allCases) { $0.label }
-                FilterMenu("Dónde", all: "Todas", selection: $router.filters.provider, options: providers) { providerLabel($0, names: catalog.providerNames) }
-                FilterMenu("Género", all: "Todos", selection: $router.filters.genre, options: genres) { genreLabel($0) }
-                FilterMenu("Tipo", all: "Todos", selection: $router.filters.type, options: OfferType.allCases) { $0.label }
-                FilterMenu("Duración", all: "Cualquiera", selection: $router.filters.maxRuntime, options: [100, 120, 150]) { "Hasta \(Format.runtime($0) ?? "")" }
-                FilterMenu("IMDb", all: "Cualquiera", selection: $router.filters.minIMDb, options: [7, 7.5, 8]) { "\(Format.score($0))+" }
-                FilterMenu("Rotten Tomatoes", all: "Cualquiera", selection: $router.filters.minRT, options: [80, 90, 95]) { "\(Int($0))+" }
-            }
-            HStack {
-                Button("Quitar filtros") { router.filters.clear() }
-                    .foregroundStyle(accent)
-                    .disabled(cleared == router.filters)
-                    .opacity(cleared == router.filters ? 0.5 : 1)
-                Spacer()
-                Button(count == 1 ? "Ver 1 película" : "Ver \(count) películas", action: close)
-                    .foregroundStyle(.pantalla)
-                    .padding(.horizontal, 17)
-                    .frame(minHeight: 44)
-                    .background(.palco, in: .capsule)
-                    .accessibilityIdentifier("ver-resultados")
-            }
-            .buttonStyle(.plain)
-            .font(.sans(15))
+            .padding(.horizontal, 17)
+            .padding(.top, 25)
+            .padding(.bottom, 13)
         }
-        .padding(13)
-        .background(.butaca, in: .rect(cornerRadius: 18))
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: 9) {
+                Button("Quitar filtros") { router.filters.clear() }
+                    .buttonStyle(QuietButtonStyle())
+                    .disabled(cleared == router.filters)
+                Button { dismiss() } label: {
+                    Text(count == 1 ? "Ver 1 película" : "Ver \(count) películas").monospacedDigit().contentTransition(.numericText())
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("ver-resultados")
+            }
+            .animation(.snappy, value: count)
+            .padding(.horizontal, 17)
+            .padding(.vertical, 9)
+            .background(.butaca)
+        }
+        .sensoryFeedback(.selection, trigger: router.filters)
+        .presentationDetents([.fraction(0.72), .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Color.butaca)
     }
 }
 
@@ -97,7 +98,7 @@ private struct FilterMenu<Value: Hashable>: View {
                 .foregroundStyle(.pantalla)
                 .padding(.horizontal, 13)
                 .frame(minHeight: 47)
-                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.borde) }
+                .background(.palco, in: .rect(cornerRadius: 12))
                 .contentShape(.rect)
             }
             .accessibilityLabel(title)

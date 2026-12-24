@@ -21,6 +21,9 @@ type SecretEnv = Env & {
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   VAPID_SUBJECT?: string
+  APNS_KEY_ID?: string
+  APNS_TEAM_ID?: string
+  APNS_PRIVATE_KEY?: string
   // Sorteo con IA (opcionales): sin clave, ese proveedor no se puede elegir.
   GEMINI_API_KEY?: string
   ANTHROPIC_API_KEY?: string

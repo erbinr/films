@@ -1,7 +1,13 @@
+import { apnsReady, sendApns, type ApnsDevice, type ApnsEnv } from './apns'
 import { readCinemaPublic } from './cinema'
 import { rest, type FilmsEnv } from './db'
 import { lisbonToday } from './cinema-sync'
 import { sendWebPush, vapidReady, type PushEnv, type PushPayload, type StoredSubscription } from './push'
+
+/** Un navegador (Web Push) o un iPhone con la app (APNs). */
+type Device = StoredSubscription | ApnsDevice
+type NotifyEnv = FilmsEnv & PushEnv & ApnsEnv
+type Gone = Device[]
 
 type ProfileRow = {
   user_id: string
@@ -25,12 +31,12 @@ type ChangeRow = {
 
 type StatusRow = { user_id: string; movie_id: string; status: string }
 
-export async function dispatchAvailabilityNotifications(env: FilmsEnv & PushEnv): Promise<{ sent: number }> {
-  if (!vapidReady(env)) return { sent: 0 }
+export async function dispatchAvailabilityNotifications(env: NotifyEnv): Promise<{ sent: number }> {
+  if (!canNotify(env)) return { sent: 0 }
   const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
   const [profiles, subscriptions, changes] = await Promise.all([
     listProfiles(env),
-    listSubscriptions(env),
+    listDevices(env),
     rest<ChangeRow[]>(
       env,
       `films_availability_changes?select=id,movie_id,country,provider,type,change,detected_at&detected_at=gte.${since}&order=detected_at.desc&limit=400`,
@@ -58,7 +64,7 @@ export async function dispatchAvailabilityNotifications(env: FilmsEnv & PushEnv)
   const byUser = groupSubs(subscriptions)
   let sent = 0
   const logs: Array<{ user_id: string; kind: string; dedupe_key: string }> = []
-  const gone: string[] = []
+  const gone: Gone = []
   for (const profile of profiles) {
     const subs = byUser.get(profile.user_id) ?? []
     if (subs.length === 0) continue
@@ -96,8 +102,8 @@ export async function dispatchAvailabilityNotifications(env: FilmsEnv & PushEnv)
   return { sent }
 }
 
-export async function dispatchCinemaWeek(env: FilmsEnv & PushEnv, day: string = lisbonToday()): Promise<{ sent: number }> {
-  if (!vapidReady(env)) return { sent: 0 }
+export async function dispatchCinemaWeek(env: NotifyEnv, day: string = lisbonToday()): Promise<{ sent: number }> {
+  if (!canNotify(env)) return { sent: 0 }
   const programme = await readCinemaPublic(env)
   const today = day
   const weekStart = mondayOnOrBefore(today)
@@ -112,9 +118,9 @@ export async function dispatchCinemaWeek(env: FilmsEnv & PushEnv, day: string = 
   if (names.length === 0) return { sent: 0 }
   const weekKey = weekStart
   const already = await listSent(env, ['cinema_week'])
-  const [profiles, subscriptions] = await Promise.all([listProfiles(env), listSubscriptions(env)])
+  const [profiles, subscriptions] = await Promise.all([listProfiles(env), listDevices(env)])
   const byUser = groupSubs(subscriptions)
-  const gone: string[] = []
+  const gone: Gone = []
   const logs: Array<{ user_id: string; kind: string; dedupe_key: string }> = []
   let sent = 0
   const body =
@@ -142,8 +148,8 @@ export async function dispatchCinemaWeek(env: FilmsEnv & PushEnv, day: string = 
   return { sent }
 }
 
-export async function dispatchDailyPicks(env: FilmsEnv & PushEnv, day: string = lisbonToday()): Promise<{ sent: number }> {
-  if (!vapidReady(env)) return { sent: 0 }
+export async function dispatchDailyPicks(env: NotifyEnv, day: string = lisbonToday()): Promise<{ sent: number }> {
+  if (!canNotify(env)) return { sent: 0 }
   const today = day
   const suggestions = await rest<{ movie_id: string; position: number; reason: string }[]>(
     env,
@@ -164,13 +170,13 @@ export async function dispatchDailyPicks(env: FilmsEnv & PushEnv, day: string = 
       { method: 'GET' },
     ),
     listProfiles(env),
-    listSubscriptions(env),
+    listDevices(env),
     listSent(env, ['daily_picks']),
   ])
   const titles = new Map(movies.map((row) => [row.id, row.title_es || row.title]))
   const available = new Set(availability.map((row) => `${row.country}:${row.movie_id}`))
   const byUser = groupSubs(subscriptions)
-  const gone: string[] = []
+  const gone: Gone = []
   const logs: Array<{ user_id: string; kind: string; dedupe_key: string }> = []
   let sent = 0
   for (const profile of profiles) {
@@ -204,13 +210,13 @@ export async function dispatchDailyPicks(env: FilmsEnv & PushEnv, day: string = 
 }
 
 export async function sendTestNotification(
-  env: FilmsEnv & PushEnv,
+  env: NotifyEnv,
   userId: string,
 ): Promise<{ sent: number }> {
-  if (!vapidReady(env)) throw new Error('Faltan las claves VAPID del Worker.')
-  const subscriptions = (await listSubscriptions(env)).filter((row) => row.user_id === userId)
+  if (!canNotify(env)) throw new Error('Faltan las claves de avisos del Worker.')
+  const subscriptions = (await listDevices(env)).filter((row) => row.user_id === userId)
   if (subscriptions.length === 0) throw new Error('Este dispositivo no está suscrito todavía.')
-  const gone: string[] = []
+  const gone: Gone = []
   const ok = await sendToUser(
     env,
     subscriptions,
@@ -234,10 +240,22 @@ async function listProfiles(env: FilmsEnv): Promise<ProfileRow[]> {
   )
 }
 
-async function listSubscriptions(env: FilmsEnv): Promise<StoredSubscription[]> {
-  return rest<StoredSubscription[]>(env, 'films_push_subscriptions?select=id,user_id,endpoint,p256dh,auth', {
-    method: 'GET',
-  })
+function canNotify(env: NotifyEnv): boolean {
+  return vapidReady(env) || apnsReady(env)
+}
+
+async function listDevices(env: NotifyEnv): Promise<Device[]> {
+  const [browsers, phones] = await Promise.all([
+    vapidReady(env) ? rest<StoredSubscription[]>(env, 'films_push_subscriptions?select=id,user_id,endpoint,p256dh,auth', { method: 'GET' }) : [],
+    // Un fallo aquí (por ejemplo, sin la migración 0021) no deja sin avisos a la web.
+    apnsReady(env)
+      ? rest<ApnsDevice[]>(env, 'films_apns_devices?select=id,user_id,token', { method: 'GET' }).catch((error: unknown) => {
+          console.error(JSON.stringify({ message: 'apns devices unavailable', error: error instanceof Error ? error.message : 'unknown' }))
+          return []
+        })
+      : [],
+  ])
+  return [...browsers, ...phones]
 }
 
 async function listSent(env: FilmsEnv, kinds: string[]): Promise<Set<string>> {
@@ -259,8 +277,8 @@ async function providerNames(env: FilmsEnv, slugs: string[]): Promise<Map<string
   return new Map(rows.map((row) => [row.slug, row.name]))
 }
 
-function groupSubs(rows: StoredSubscription[]): Map<string, StoredSubscription[]> {
-  const map = new Map<string, StoredSubscription[]>()
+function groupSubs(rows: Device[]): Map<string, Device[]> {
+  const map = new Map<string, Device[]>()
   for (const row of rows) {
     const list = map.get(row.user_id) ?? []
     list.push(row)
@@ -270,16 +288,16 @@ function groupSubs(rows: StoredSubscription[]): Map<string, StoredSubscription[]
 }
 
 async function sendToUser(
-  env: PushEnv,
-  subscriptions: StoredSubscription[],
+  env: PushEnv & ApnsEnv,
+  devices: Device[],
   payload: PushPayload,
-  gone: string[],
+  gone: Gone,
 ): Promise<boolean> {
   let ok = false
-  for (const subscription of subscriptions) {
-    const result = await sendWebPush(env, subscription, payload)
+  for (const device of devices) {
+    const result = await ('token' in device ? sendApns(env, device, payload) : sendWebPush(env, device, payload))
     if (result === 'ok') ok = true
-    if (result === 'gone') gone.push(subscription.id)
+    if (result === 'gone') gone.push(device)
   }
   return ok
 }
@@ -287,7 +305,7 @@ async function sendToUser(
 async function commit(
   env: FilmsEnv,
   logs: Array<{ user_id: string; kind: string; dedupe_key: string }>,
-  gone: string[],
+  gone: Gone,
 ): Promise<void> {
   if (logs.length > 0) {
     await rest(env, 'films_notification_log', {
@@ -296,11 +314,9 @@ async function commit(
       body: JSON.stringify(logs),
     })
   }
-  if (gone.length > 0) {
-    await rest(env, `films_push_subscriptions?id=in.(${gone.join(',')})`, {
-      method: 'DELETE',
-      headers: { Prefer: 'return=minimal' },
-    })
+  for (const table of ['films_push_subscriptions', 'films_apns_devices']) {
+    const ids = gone.filter((device) => 'token' in device === (table === 'films_apns_devices')).map((device) => device.id)
+    if (ids.length > 0) await rest(env, `${table}?id=in.(${ids.join(',')})`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } })
   }
 }
 

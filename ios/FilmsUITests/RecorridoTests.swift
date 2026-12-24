@@ -1,22 +1,20 @@
 import XCTest
 
-/// Recorre la app con el catálogo real y deja una captura de cada pantalla.
+/// Recorre la app con el catálogo real y deja una captura de cada pantalla. Con sesión usa la cuenta de ejemplo (`-demo`), que vive en memoria.
 @MainActor
 final class RecorridoTests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUp() async throws {
         continueAfterFailure = false
-        app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_PT"]
-        app.launch()
-        // La pantalla de arranque tapa las pestañas mientras dura.
-        XCTAssertTrue(wait(10) { !self.app.otherElements["Abriendo Films"].exists && self.app.tabBars.firstMatch.isHittable }, "El arranque no terminó")
     }
 
+    // MARK: Sin cuenta
+
     func testCatalogoFiltrosYFicha() {
-        app.tabBars.buttons["Catálogo"].firstMatch.tap()
-        let card = app.descendants(matching: .any)["pelicula"].firstMatch
+        launch()
+        tab("Catálogo")
+        let card = element("pelicula")
         XCTAssertTrue(card.waitForExistence(timeout: 30), "El catálogo no cargó")
         capture("02-catalogo")
 
@@ -26,15 +24,25 @@ final class RecorridoTests: XCTestCase {
         app.buttons["ver-resultados"].tap()
         XCTAssertTrue(card.waitForExistence(timeout: 5))
 
-        card.tap()
+        let cover = element("portada")
+        cover.tap()
+        capture("04-portada-acciones", after: 1)
+        app.buttons["Guardar para ver"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["entrar"].waitForExistence(timeout: 5), "Sin cuenta, guardar no ofreció entrar")
+        capture("05-entrar", after: 1)
+        app.buttons["Seguir sin cuenta"].tap()
+
+        cover.tap()
+        cover.tap()
         XCTAssertTrue(app.staticTexts["Dónde verla"].waitForExistence(timeout: 10), "La ficha no abrió")
-        capture("04-ficha")
+        capture("06-ficha")
         app.swipeUp()
-        capture("05-ficha-abajo")
+        capture("07-ficha-abajo")
     }
 
     func testBusquedaYPersona() {
-        app.tabBars.buttons["Catálogo"].firstMatch.tap()
+        launch()
+        tab("Catálogo")
         let search = app.textFields["buscar"]
         XCTAssertTrue(search.waitForExistence(timeout: 30))
         search.tap()
@@ -42,29 +50,138 @@ final class RecorridoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Ninguna película pasa ese filtro en Portugal."].waitForExistence(timeout: 5))
         app.buttons["Borrar la búsqueda"].tap()
         search.typeText("tom")
-        let person = app.descendants(matching: .any)["persona"].firstMatch
+        let person = element("persona")
         XCTAssertTrue(person.waitForExistence(timeout: 5), "La búsqueda no encontró personas")
-        capture("06-busqueda")
+        capture("08-busqueda")
         person.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label ENDSWITH 'en Films'")).firstMatch.waitForExistence(timeout: 5))
-        capture("07-persona")
+        capture("09-persona")
     }
 
-    func testHoyTrailerYPerfil() {
-        let today = app.descendants(matching: .any)["portada-hoy"].firstMatch
-        let empty = app.buttons["Ir al catálogo"]
-        XCTAssertTrue(wait(30) { today.exists || empty.exists }, "Hoy no cargó")
+    func testHoyTrailerYCine() {
+        launch()
+        waitForToday()
         capture("01-hoy")
         let trailer = app.buttons["Ver tráiler"].firstMatch
         if trailer.exists {
             trailer.tap()
             XCTAssertTrue(app.buttons["Cerrar"].waitForExistence(timeout: 5))
-            capture("08-trailer", after: 6)
+            capture("10-trailer", after: 6)
             app.buttons["Cerrar"].tap()
         }
-        app.tabBars.buttons["Perfil"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Gustos"].waitForExistence(timeout: 5))
-        capture("09-perfil")
+        app.buttons["Cine"].firstMatch.tap()
+        capture("11-cine", after: 8)
+        app.swipeUp()
+        capture("12-cine-funciones", after: 1)
+    }
+
+    // MARK: Con cuenta
+
+    func testListasYNota() {
+        launch("-demo")
+        tab("Listas")
+        XCTAssertTrue(element("pelicula").waitForExistence(timeout: 30), "Para ver no cargó")
+        capture("20-para-ver")
+
+        app.buttons["Vistas"].firstMatch.tap()
+        XCTAssertTrue(element("vista").waitForExistence(timeout: 5), "El diario está vacío")
+        capture("21-vistas")
+
+        app.buttons["Mis listas"].firstMatch.tap()
+        let list = element("lista")
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        capture("22-mis-listas")
+        list.tap()
+        XCTAssertTrue(element("portada").waitForExistence(timeout: 5), "La lista no abrió")
+        capture("23-lista")
+
+        tab("Hoy")
+        waitForToday()
+        element("portada").tap()
+        element("portada").tap()
+        XCTAssertTrue(app.buttons["marcar-vista"].waitForExistence(timeout: 10), "La ficha no abrió")
+        app.buttons["marcar-vista"].tap()
+        let slider = app.sliders["nota"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        slider.adjust(toNormalizedSliderPosition: 0.9)
+        capture("24-nota", after: 1)
+        app.buttons["Guardar nota"].tap()
+        XCTAssertTrue(slider.waitForNonExistence(timeout: 5), "La nota no se cerró")
+        capture("25-ficha-vista", after: 1)
+    }
+
+    func testRecuento() {
+        launch("-demo")
+        tab("Listas")
+        XCTAssertTrue(element("pelicula").waitForExistence(timeout: 30))
+        app.buttons["Recuento"].firstMatch.tap()
+        let cards = element("tarjetas")
+        XCTAssertTrue(cards.waitForExistence(timeout: 10), "El recuento no cargó")
+        capture("30-recuento")
+        cards.swipeLeft()
+        capture("31-recuento-2", after: 2)
+        cards.swipeLeft()
+        capture("32-recuento-3", after: 2)
+        app.buttons["Compartir video"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 120), "El video no se creó")
+        capture("33-compartir", after: 1)
+    }
+
+    func testSorteo() {
+        launch("-demo")
+        tab("Catálogo")
+        XCTAssertTrue(element("pelicula").waitForExistence(timeout: 30))
+        app.buttons["sorteo"].tap()
+        XCTAssertTrue(app.buttons["sortear"].waitForExistence(timeout: 5))
+        capture("40-sorteo", after: 1)
+        app.buttons["sortear"].tap()
+        XCTAssertTrue(element("propuesta").waitForExistence(timeout: 10), "La IA de ejemplo no contestó")
+        capture("41-sorteo-ia")
+        app.buttons["Cambiar opciones"].firstMatch.tap()
+        app.buttons["Al azar"].firstMatch.tap()
+        app.buttons["sortear"].tap()
+        capture("42-sorteando", after: 1)
+        XCTAssertTrue(app.buttons["Otra"].waitForExistence(timeout: 15), "El sorteo no terminó")
+        capture("43-elegida", after: 1)
+    }
+
+    func testPerfilYRepaso() {
+        launch("-demo")
+        waitForToday()
+        tab("Perfil")
+        XCTAssertTrue(app.staticTexts["Hogar"].waitForExistence(timeout: 5))
+        capture("50-perfil", after: 1)
+        element("repasar").tap()
+        capture("51-repaso")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.swipeUp()
+        app.swipeUp()
+        capture("52-perfil-abajo", after: 1)
+    }
+
+    func testTrineo() {
+        launch(season: "trineo")
+        capture("60-trineo", after: 4)
+    }
+
+    // MARK: Ayudas
+
+    private func launch(_ extra: String..., season: String = "NO") {
+        app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_PT", "-temporada", season] + extra
+        app.launch()
+        // La pantalla de arranque tapa las pestañas mientras dura.
+        XCTAssertTrue(wait(10) { !self.app.otherElements["Abriendo Films"].exists && self.app.tabBars.firstMatch.isHittable }, "El arranque no terminó")
+    }
+
+    private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
+
+    private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+
+    private func waitForToday() {
+        // Casa o Cine se recuerda de un recorrido a otro.
+        if app.buttons["Casa"].waitForExistence(timeout: 30) { app.buttons["Casa"].firstMatch.tap() }
+        XCTAssertTrue(wait(30) { self.element("portada").exists || self.app.buttons["Ir al catálogo"].exists }, "Hoy no cargó")
     }
 
     private func wait(_ seconds: TimeInterval, for condition: () -> Bool) -> Bool {
