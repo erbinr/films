@@ -211,8 +211,9 @@ final class RecorridoTests: XCTestCase {
         // Los demás recorridos empiezan como quien ya pasó la bienvenida.
         if let welcomed { app.launchArguments += ["-welcomed", welcomed] }
         app.launch()
-        // La pantalla de arranque tapa las pestañas mientras dura.
-        XCTAssertTrue(wait(10) { !self.app.otherElements["Abriendo Films"].exists && self.app.tabBars.firstMatch.isHittable }, "El arranque no terminó")
+        // La pantalla de arranque tapa las pestañas mientras dura, y después la bienvenida si toca enseñarla.
+        let covered = welcomed == "NO"
+        XCTAssertTrue(wait(10) { !self.app.otherElements["Abriendo Films"].exists && (covered || self.app.tabBars.firstMatch.isHittable) }, "El arranque no terminó")
     }
 
     private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }

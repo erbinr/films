@@ -43,23 +43,36 @@ struct RootView: View {
     /// La bienvenida espera a que acabe el arranque y a saber si ya hay sesión.
     private var offersWelcome: Bool { !splash && account.ready && account.user == nil && !settings.welcomed }
 
+    // Partido en trozos: junto, el compilador de Swift no llega a resolver los tipos.
     var body: some View {
-        @Bindable var router = router
-        ZStack {
-            TabView(selection: $router.tab) {
-                Tab("Hoy", systemImage: "house", value: AppTab.today) {
-                    Stack(path: \.todayPath) { TodayView() }
-                }
-                Tab("Catálogo", systemImage: "square.grid.2x2", value: AppTab.catalog) {
-                    Stack(path: \.catalogPath) { CatalogView() }
-                }
-                Tab("Listas", systemImage: "bookmark", value: AppTab.lists) {
-                    Stack(path: \.listsPath) { ListsView() }
-                }
-                Tab("Perfil", systemImage: "person.crop.circle", value: AppTab.profile) {
-                    Stack(path: \.profilePath) { ProfileView() }
-                }
+        screens
+            .sensoryFeedback(trigger: account.toast?.id) { _, id in id == nil ? nil : account.toast?.failed == true ? .error : .success }
+            .task { await catalog.start() }
+            .task { await account.start() }
+            .onChange(of: offersWelcome) { if offersWelcome { router.sheet = .welcome } }
+            .onChange(of: account.user?.id) { _, id in if id != nil { settings.welcomed = true } }
+            .task(id: settings.country) { await catalog.prepareRegion() }
+            .onChange(of: settings.country) { account.settingsChanged() }
+            .onChange(of: settings.accent) { account.settingsChanged() }
+            .onChange(of: settings.prefs) { account.settingsChanged() }
+            .onChange(of: router.tab) { router.revealed = nil }
+            .onChange(of: Push.shared.opened, initial: true) { _, path in
+                guard let path else { return }
+                router.open(path: path)
+                Push.shared.opened = nil
             }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await catalog.refreshIfOld() }
+                Task { await account.refreshIfOld() }
+            }
+    }
+
+    /// Las pestañas y todo lo que se abre encima.
+    private var screens: some View {
+        @Bindable var router = router
+        return ZStack {
+            tabs
             SeasonLayer()
             if splash { SplashView(ready: !catalog.isEmpty) { splash = false } }
         }
@@ -74,25 +87,23 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $router.sorteoOpen) { SorteoView() }
-        .sensoryFeedback(trigger: account.toast?.id) { _, id in id == nil ? nil : account.toast?.failed == true ? .error : .success }
-        .task { await catalog.start() }
-        .task { await account.start() }
-        .onChange(of: offersWelcome) { if offersWelcome { router.sheet = .welcome } }
-        .onChange(of: account.user?.id) { _, id in if id != nil { settings.welcomed = true } }
-        .task(id: settings.country) { await catalog.prepareRegion() }
-        .onChange(of: settings.country) { account.settingsChanged() }
-        .onChange(of: settings.accent) { account.settingsChanged() }
-        .onChange(of: settings.prefs) { account.settingsChanged() }
-        .onChange(of: router.tab) { router.revealed = nil }
-        .onChange(of: Push.shared.opened, initial: true) { _, path in
-            guard let path else { return }
-            router.open(path: path)
-            Push.shared.opened = nil
-        }
-        .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
-            Task { await catalog.refreshIfOld() }
-            Task { await account.refreshIfOld() }
+    }
+
+    private var tabs: some View {
+        @Bindable var router = router
+        return TabView(selection: $router.tab) {
+            Tab("Hoy", systemImage: "house", value: AppTab.today) {
+                Stack(path: \.todayPath) { TodayView() }
+            }
+            Tab("Catálogo", systemImage: "square.grid.2x2", value: AppTab.catalog) {
+                Stack(path: \.catalogPath) { CatalogView() }
+            }
+            Tab("Listas", systemImage: "bookmark", value: AppTab.lists) {
+                Stack(path: \.listsPath) { ListsView() }
+            }
+            Tab("Perfil", systemImage: "person.crop.circle", value: AppTab.profile) {
+                Stack(path: \.profilePath) { ProfileView() }
+            }
         }
     }
 }
