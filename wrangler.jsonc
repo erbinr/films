@@ -22,6 +22,7 @@
   // URL pública del proyecto Supabase. Las claves van con `wrangler secret put`, no aquí:
   // TMDB_READ_TOKEN, SUPABASE_SERVICE_ROLE_KEY, INGEST_TOKEN.
   // Opcional, para IMDb y Rotten Tomatoes en Cinema: OMDB_API_KEY.
+  // Horarios del cine (Google, con SerpApi): SERPAPI_KEY. Sin ella la cartelera no se actualiza.
   // Avisos Web Push: VAPID_PRIVATE_KEY (secreto). VAPID_PUBLIC_KEY puede ir en vars.
   // VAPID_SUBJECT, por defecto https://films.erbinr.com.
   // Avisos de la app de iOS, opcionales: APNS_KEY_ID, APNS_TEAM_ID y APNS_PRIVATE_KEY (el .p8 de Apple).
@@ -53,9 +54,9 @@
   "triggers": {
     // Un solo cron, cada 10 minutos. El despachador del Worker (worker/dispatch.ts) decide qué toca en cada tick
     // y lo anota en films_job_runs (migración films_0010):
-    //  - Cinema (cartel de Forum Madeira): en cada tick, con su propia lógica de frescura; solo se registra si hizo trabajo o falló.
+    //  - Cinema (cartel de Forum Madeira): en cada tick completa fichas; los horarios se piden una vez al día; solo se registra si hizo trabajo o falló.
     //  - Notificaciones diarias + relleno del reparto: desde las 18:00 UTC, una vez al día; si falla, se reintenta el mismo día.
-    //    Domingo = cartel NOS, viernes y sábado = sugerencias (según el día del periodo, no la hora a la que corra).
+    //    Domingo = cartelera, viernes y sábado = sugerencias (según el día del periodo, no la hora a la que corra).
     //  - Refresco semanal de fichas TMDB: desde el lunes 06:00 UTC, una vez por semana ISO, por tandas pequeñas.
     //  - Purga mensual del registro (más de 3 meses): el día 1 a partir de las 03:00 UTC.
     // Máximo un trabajo pesado por tick. (El plan gratuito limita a 5 crons por cuenta; ahora solo se usa 1.)

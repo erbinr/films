@@ -183,12 +183,13 @@ export type DispatchEnv = FilmsEnv &
   ApnsEnv & {
     TMDB_READ_TOKEN: string
     OMDB_API_KEY?: string
+    SERPAPI_KEY?: string
   }
 
 export function realHandlers(env: DispatchEnv, budget: Budget = new Budget()): Handlers {
   return {
     async cinema() {
-      const progress = await advanceCinema(env)
+      const progress = await advanceCinema(env, { list: true })
       // subrequests = 1 es solo el guardia: no hubo nada que traer.
       return { meaningful: progress.subrequests > 1, details: { ...progress } }
     },

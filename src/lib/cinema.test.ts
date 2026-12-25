@@ -1,32 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { dayChipLabel, nextSession, roomLine, sessionDays, versionLabel, type CinemaSession } from './cinema'
+import { dayChipLabel, nextSession, sessionDays, todayLine, type CinemaSession } from './cinema'
 
-const s = (date: string, time: string, extra: Partial<CinemaSession> = {}): CinemaSession => ({
-  date,
-  time,
-  version: 'VO',
-  format: '2D',
-  room: 'Sala 1',
-  ...extra,
-})
-
-describe('versionLabel', () => {
-  it('distingue VO de doblada', () => {
-    expect(versionLabel('VO')).toEqual({ text: 'VO', original: true })
-    expect(versionLabel('VP')).toEqual({ text: 'Doblada', original: false })
-    expect(versionLabel('dob')).toEqual({ text: 'Doblada', original: false })
-    expect(versionLabel(null)).toBeNull()
-    expect(versionLabel('IMAX')).toEqual({ text: 'IMAX', original: false })
-  })
-})
-
-describe('roomLine', () => {
-  it('une sala y formato', () => {
-    expect(roomLine({ room: 'Sala 3', format: '3D' })).toBe('Sala 3 · 3D')
-    expect(roomLine({ room: '4', format: null })).toBe('Sala 4')
-    expect(roomLine({ room: null, format: '2D' })).toBe('2D')
-  })
-})
+const s = (date: string, time: string): CinemaSession => ({ date, time })
 
 describe('sessionDays', () => {
   it('ordena días y horas', () => {
@@ -51,5 +26,18 @@ describe('dayChipLabel', () => {
     expect(dayChipLabel('2026-12-13', '2026-12-12')).toBe('Mañana')
     expect(dayChipLabel('2026-12-14', '2026-12-12')).toBe('lun 14')
     expect(dayChipLabel('2027-01-01', '2026-12-31')).toBe('Mañana')
+  })
+})
+
+describe('todayLine', () => {
+  it('cuenta lo que se proyecta hoy, aunque la función ya haya empezado', () => {
+    const films = [[s('2026-12-26', '11:10')], [s('2026-12-26', '21:30'), s('2026-12-27', '21:30')], [s('2026-12-27', '20:50')]]
+    expect(todayLine(films, '2026-12-26')).toBe('Hoy se proyectan 2 películas.')
+    expect(todayLine(films, '2026-12-27')).toBe('Hoy se proyectan 2 películas.')
+    expect(todayLine([films[0]], '2026-12-26')).toBe('Hoy se proyecta 1 película.')
+  })
+  it('sin funciones hoy dice cuándo es lo próximo', () => {
+    expect(todayLine([[s('2026-12-27', '20:50')], [s('2026-12-26', '11:10')]], '2026-12-25')).toBe('Hoy no hay funciones. Próximo día: mañana.')
+    expect(todayLine([], '2026-12-25')).toBe('Hoy no hay funciones.')
   })
 })

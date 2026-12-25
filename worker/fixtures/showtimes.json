@@ -1,0 +1,577 @@
+{
+ "knowledge_graph": {
+  "title": "Cinemas NOS Fórum Madeira"
+ },
+ "search_information": {
+  "results_for": "Forum Madeira, Estrada Monumental 390, Funchal"
+ },
+ "showtimes": [
+  {
+   "day": "Amanhã",
+   "movies": [
+    {
+     "name": "Vingadores: Doomsday",
+     "showing": [
+      {
+       "time": [
+        "11:10",
+        "13:40",
+        "17:25",
+        "21:00"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Angry Birds 3: O Filme",
+     "showing": [
+      {
+       "time": [
+        "11:00",
+        "13:50",
+        "16:25",
+        "18:55"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Jumanji: Mundo Aberto",
+     "showing": [
+      {
+       "time": [
+        "13:10",
+        "15:50",
+        "18:30",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Duna: Parte Três",
+     "showing": [
+      {
+       "time": [
+        "14:30",
+        "18:00",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Hexe: O Reino da Magia",
+     "showing": [
+      {
+       "time": [
+        "13:35",
+        "16:10",
+        "18:45"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Os Novos Sogros do Pior",
+     "showing": [
+      {
+       "time": [
+        "21:40"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Astérix - Le Royaume de Nubie",
+     "showing": [
+      {
+       "time": [
+        "11:15",
+        "13:25",
+        "16:00",
+        "18:30"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Ebenezer: Um Conto de Natal",
+     "showing": [
+      {
+       "time": [
+        "21:30"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Uma Imagem de Mãe",
+     "showing": [
+      {
+       "time": [
+        "21:00"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "day": "domingo",
+   "date": "27/12",
+   "movies": [
+    {
+     "name": "Vingadores: Doomsday",
+     "showing": [
+      {
+       "time": [
+        "11:10",
+        "13:40",
+        "17:25",
+        "21:00"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Angry Birds 3: O Filme",
+     "showing": [
+      {
+       "time": [
+        "11:00",
+        "13:50",
+        "16:25",
+        "18:55"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Jumanji: Mundo Aberto",
+     "showing": [
+      {
+       "time": [
+        "13:10",
+        "15:50",
+        "18:30",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Duna: Parte Três",
+     "showing": [
+      {
+       "time": [
+        "14:30",
+        "18:00",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Hexe: O Reino da Magia",
+     "showing": [
+      {
+       "time": [
+        "13:35",
+        "16:10",
+        "18:45"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Os Novos Sogros do Pior",
+     "showing": [
+      {
+       "time": [
+        "21:40"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Astérix - Le Royaume de Nubie",
+     "showing": [
+      {
+       "time": [
+        "11:15",
+        "13:25",
+        "16:00",
+        "18:30"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "The Hunger Games: Amanhecer na Ceifa",
+     "showing": [
+      {
+       "time": [
+        "20:50"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Ebenezer: Um Conto de Natal",
+     "showing": [
+      {
+       "time": [
+        "21:30"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "day": "segunda",
+   "date": "28/12",
+   "movies": [
+    {
+     "name": "Vingadores: Doomsday",
+     "showing": [
+      {
+       "time": [
+        "11:10",
+        "13:40",
+        "17:25",
+        "21:00"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Angry Birds 3: O Filme",
+     "showing": [
+      {
+       "time": [
+        "11:00",
+        "13:50",
+        "16:25",
+        "18:55"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Jumanji: Mundo Aberto",
+     "showing": [
+      {
+       "time": [
+        "13:10",
+        "15:50",
+        "18:30",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Duna: Parte Três",
+     "showing": [
+      {
+       "time": [
+        "14:30",
+        "18:00",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Hexe: O Reino da Magia",
+     "showing": [
+      {
+       "time": [
+        "13:35",
+        "16:10",
+        "18:45"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Os Novos Sogros do Pior",
+     "showing": [
+      {
+       "time": [
+        "21:40"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Astérix - Le Royaume de Nubie",
+     "showing": [
+      {
+       "time": [
+        "11:15",
+        "13:25",
+        "16:00",
+        "18:30"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "The Hunger Games: Amanhecer na Ceifa",
+     "showing": [
+      {
+       "time": [
+        "20:50"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Ebenezer: Um Conto de Natal",
+     "showing": [
+      {
+       "time": [
+        "21:30"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "day": "terça",
+   "date": "29/12",
+   "movies": [
+    {
+     "name": "Vingadores: Doomsday",
+     "showing": [
+      {
+       "time": [
+        "13:40",
+        "17:25",
+        "21:00"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Angry Birds 3: O Filme",
+     "showing": [
+      {
+       "time": [
+        "11:00",
+        "13:50",
+        "16:25",
+        "18:55"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Jumanji: Mundo Aberto",
+     "showing": [
+      {
+       "time": [
+        "13:10",
+        "15:50",
+        "18:30",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Duna: Parte Três",
+     "showing": [
+      {
+       "time": [
+        "18:10",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Hexe: O Reino da Magia",
+     "showing": [
+      {
+       "time": [
+        "13:35",
+        "16:10",
+        "18:45"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Os Novos Sogros do Pior",
+     "showing": [
+      {
+       "time": [
+        "21:40"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Astérix - Le Royaume de Nubie",
+     "showing": [
+      {
+       "time": [
+        "11:15",
+        "13:25",
+        "16:00",
+        "18:30"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "The Hunger Games: Amanhecer na Ceifa",
+     "showing": [
+      {
+       "time": [
+        "20:50"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Ebenezer: Um Conto de Natal",
+     "showing": [
+      {
+       "time": [
+        "21:30"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "BTS WORLD TOUR 'ARIRANG' IN JAKARTA: LIVE VIEWING",
+     "showing": [
+      {
+       "time": [
+        "11:45"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "day": "quarta",
+   "date": "30/12",
+   "movies": [
+    {
+     "name": "Vingadores: Doomsday",
+     "showing": [
+      {
+       "time": [
+        "11:10",
+        "13:40",
+        "17:25",
+        "21:00"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Angry Birds 3: O Filme",
+     "showing": [
+      {
+       "time": [
+        "11:00",
+        "13:50",
+        "16:25",
+        "18:55"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Jumanji: Mundo Aberto",
+     "showing": [
+      {
+       "time": [
+        "13:10",
+        "15:50",
+        "18:30",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Duna: Parte Três",
+     "showing": [
+      {
+       "time": [
+        "14:30",
+        "18:00",
+        "21:20"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Hexe: O Reino da Magia",
+     "showing": [
+      {
+       "time": [
+        "13:35",
+        "16:10",
+        "18:45"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Os Novos Sogros do Pior",
+     "showing": [
+      {
+       "time": [
+        "21:40"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Astérix - Le Royaume de Nubie",
+     "showing": [
+      {
+       "time": [
+        "11:15",
+        "13:25",
+        "16:00",
+        "18:30"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "The Hunger Games: Amanhecer na Ceifa",
+     "showing": [
+      {
+       "time": [
+        "20:50"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Ebenezer: Um Conto de Natal",
+     "showing": [
+      {
+       "time": [
+        "21:30"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

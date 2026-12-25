@@ -1,4 +1,4 @@
-// Funciones de NOS: cómo se muestran y cuál es la próxima. Sin dependencias de React para poder probarlas.
+// Funciones del cine: cómo se muestran y cuál es la próxima. Sin dependencias de React para poder probarlas.
 
 // El único cine que sigue Films (el mismo nombre que guarda el Worker en el cartel).
 export const CINEMA_NAME = 'Cinemas NOS Forum Madeira'
@@ -6,25 +6,6 @@ export const CINEMA_NAME = 'Cinemas NOS Forum Madeira'
 export type CinemaSession = {
   date: string
   time: string
-  version: string | null
-  format: string | null
-  room: string | null
-}
-
-// NOS marca VO (original subtitulada) y VP (versión portuguesa, doblada). Algunas fichas usan «Dob».
-export function versionLabel(version: string | null): { text: string; original: boolean } | null {
-  const value = version?.trim()
-  if (!value) return null
-  if (/^vo$/i.test(value)) return { text: 'VO', original: true }
-  if (/^(vp|dob|dobrad[oa])$/i.test(value)) return { text: 'Doblada', original: false }
-  return { text: value, original: false }
-}
-
-// «Sala 3 · 2D». La sala llega como «Sala 3» o solo «3».
-export function roomLine(session: Pick<CinemaSession, 'room' | 'format'>): string {
-  const room = session.room?.trim()
-  const named = room ? (/^\d+$/.test(room) ? `Sala ${room}` : room) : null
-  return [named, session.format?.trim() || null].filter(Boolean).join(' · ')
 }
 
 // Días con funciones, en orden, y dentro de cada día las funciones por hora.
@@ -49,6 +30,14 @@ export function nextSession(sessions: CinemaSession[], today: string, nowTime: s
     if (!best || `${session.date}${session.time}` < `${best.date}${best.time}`) best = session
   }
   return best
+}
+
+// Lo primero que se lee en Cine: qué hay hoy y, si no hay nada, cuándo vuelve a haber.
+export function todayLine(films: CinemaSession[][], today: string): string {
+  const count = films.filter((sessions) => sessions.some((session) => session.date === today)).length
+  if (count > 0) return count === 1 ? 'Hoy se proyecta 1 película.' : `Hoy se proyectan ${count} películas.`
+  const next = films.flat().map((session) => session.date).filter((date) => date > today).sort()[0]
+  return next ? `Hoy no hay funciones. Próximo día: ${dayChipLabel(next, today).toLowerCase()}.` : 'Hoy no hay funciones.'
 }
 
 export function lisbonTime(now = new Date()): string {

@@ -1,9 +1,15 @@
 import { isImdbId } from './imdb'
-import { filmPageUrl, matchTitle, type NosListing, type NosSession } from './nos'
-import { normalizeTitle } from './tmdb'
+import { fold, titleLikeness, type Showing, type ShowSession } from './showtimes'
+import { FORUM_MADEIRA } from './theater'
 
 export const SUBREQUEST_BUDGET = 36
-export const CINEMA_MAX_AGE_MS = 6 * 60 * 60 * 1000
+/** Los horarios se piden una vez al día: pasado este margen, el cartel se da por atrasado. */
+export const CINEMA_MAX_AGE_MS = 30 * 60 * 60 * 1000
+/** Hora de Lisboa a partir de la cual se piden los horarios del día. */
+export const LIST_HOUR = 5
+/** SerpApi da 250 búsquedas gratis al mes: con 3 intentos diarios como tope no se pasa de 93. */
+export const LIST_ATTEMPTS = 3
+export const LIST_RETRY_MS = 60 * 60 * 1000
 export const RATINGS_RETRY_MS = 3 * 24 * 60 * 60 * 1000
 export const RATINGS_REVISION = 3
 const MISS_TTL_MS = 14 * 24 * 60 * 60 * 1000
@@ -24,7 +30,7 @@ export class Budget {
   }
 }
 
-export type Phase = 'ready' | 'sessions' | 'enrich'
+export type Phase = 'ready' | 'enrich'
 
 export type StoredMovie = {
   tmdb_id: number
@@ -69,7 +75,7 @@ export type BillFilm = {
   nos_genre: string | null
   nos_synopsis: string | null
   year: number | null
-  sessions: NosSession[]
+  sessions: ShowSession[]
   movie: StoredMovie | null
   tmdb_checked: boolean
 }
@@ -77,11 +83,11 @@ export type BillFilm = {
 export type SyncState = {
   phase: Phase
   fetched_at: string | null
-  queue: NosListing[]
   films: BillFilm[]
-  seen: string[]
+  /** Últimas veces que se pidieron los horarios, para respetar el cupo aunque fallen (columna `seen`). */
+  attempts: string[]
   cache: Record<string, CacheEntry>
-  /** fetched_at del último cartel ya volcado al catálogo (films_movies). */
+  /** `fetched_at` del último cartel ya volcado al catálogo (films_movies). */
   catalog_synced_for: string | null
 }
 
@@ -95,9 +101,9 @@ export type CinemaProgress = {
 }
 
 export type SyncIO = {
-  list: () => Promise<NosListing[]>
-  sessions: (listing: NosListing) => Promise<NosSession[]>
-  enrich: (listing: NosListing) => Promise<StoredMovie | null>
+  /** Horarios de Google. Sin ella (falta la clave, o visita a la web) solo se completan fichas. */
+  list?: () => Promise<Showing[]>
+  enrich: (film: BillFilm) => Promise<StoredMovie | null>
   ratings: (movie: StoredMovie) => Promise<StoredMovie>
   synopsis: (movie: StoredMovie, nosSynopsis: string | null) => Promise<StoredMovie>
   /** Vuelca el cartel cerrado (y las fichas de carteles anteriores de la caché) al catálogo permanente. Una llamada RPC. */
@@ -128,7 +134,7 @@ export function needsRatings(movie: StoredMovie | null, canFetchRemote: boolean,
 }
 
 export function emptySync(): SyncState {
-  return { phase: 'ready', fetched_at: null, queue: [], films: [], seen: [], cache: {}, catalog_synced_for: null }
+  return { phase: 'ready', fetched_at: null, films: [], attempts: [], cache: {}, catalog_synced_for: null }
 }
 
 export function isCinemaStale(fetchedAt: string | null, now = Date.now()): boolean {
@@ -162,18 +168,17 @@ async function syncCatalog(state: SyncState, io: SyncIO, budget: Budget): Promis
   await io.save(state)
 }
 
-export function cacheKey(listing: Pick<NosListing, 'title' | 'originalTitle' | 'year'>): string {
-  return `${normalizeTitle(matchTitle(listing))}|${listing.year ?? ''}`
+export function cacheKey(film: Pick<BillFilm, 'nos_title' | 'nos_original_title' | 'year'>): string {
+  return `${fold(film.nos_original_title || film.nos_title)}|${film.year ?? ''}`
 }
 
 export function progressOf(state: SyncState, subrequests: number, now = Date.now()): CinemaProgress {
-  const sessionPending = state.phase === 'sessions' ? state.queue.length : 0
   const enrichPending = state.films.filter((film) => !film.tmdb_checked).length
   const enrichDone = state.films.filter((film) => film.tmdb_checked).length
   return {
     phase: state.phase,
-    done: state.phase === 'ready' ? state.films.length : state.seen.length + enrichDone,
-    pending: state.phase === 'ready' ? 0 : sessionPending + enrichPending,
+    done: state.phase === 'ready' ? state.films.length : enrichDone,
+    pending: state.phase === 'ready' ? 0 : enrichPending,
     film_count: state.films.length,
     fresh: isFresh(state, now),
     subrequests,
@@ -188,51 +193,24 @@ export async function advanceSync(
   canFetchRemote = false,
 ): Promise<SyncState> {
   const state = cloneState(input)
-  const stale = !isFresh(state, now.getTime())
-  const pendingWork = (film: (typeof state.films)[number]) =>
-    needsRatings(film.movie, canFetchRemote) || needsSynopsis(film.movie)
-  if (!stale && !state.films.some(pendingWork)) {
-    await syncCatalog(state, io, budget)
-    return state
+  if (io.list && needsList(state, now) && budget.remaining() >= 3) {
+    // El intento se apunta antes de pedir: si la petición falla o se corta, también gasta cupo.
+    state.attempts = [...state.attempts, now.toISOString()].slice(-LIST_ATTEMPTS)
+    await io.save(state)
+    applyShowtimes(state, await io.list(), now)
+    await io.save(state)
   }
 
-  if (state.phase === 'ready' && stale) {
-    if (budget.remaining() < 2) return state
-    state.queue = [...(await io.list())]
-    state.phase = 'sessions'
-    state.seen = []
-    await io.save(state)
-  } else if (state.phase === 'ready') {
+  const pendingWork = (film: BillFilm) => !film.tmdb_checked || needsRatings(film.movie, canFetchRemote) || needsSynopsis(film.movie)
+  if (state.phase === 'ready') {
+    if (!state.films.some(pendingWork)) {
+      await syncCatalog(state, io, budget)
+      return state
+    }
     state.phase = 'enrich'
   }
 
   const failedEnrich = new Set<string>()
-  while (state.phase === 'sessions' && state.queue.length > 0) {
-    if (budget.remaining() < 2) return state
-    const listing = state.queue[0]
-    if (!listing) return state
-    let sessions: NosSession[]
-    try {
-      sessions = await io.sessions(listing)
-    } catch {
-      return state
-    }
-    state.queue.shift()
-    state.seen.push(listing.nosId)
-    const upcoming = sessions.filter((session) => session.date >= lisbonToday(now))
-    if (upcoming.length > 0) upsertFilm(state, listing, upcoming, now.getTime())
-    else state.films = state.films.filter((film) => film.nos_id !== listing.nosId)
-    await io.save(state)
-  }
-
-  if (state.phase === 'sessions' && state.queue.length === 0) {
-    if (budget.remaining() < 1) return state
-    const seen = new Set(state.seen)
-    state.films = sortFilms(state.films.filter((film) => seen.has(film.nos_id)))
-    state.phase = 'enrich'
-    await io.save(state)
-  }
-
   while (state.phase === 'enrich') {
     const next = state.films.find((film) => !film.tmdb_checked && !failedEnrich.has(film.nos_id))
     if (!next) {
@@ -247,7 +225,7 @@ export async function advanceSync(
           return state
         }
         pendingRatings.movie = rated
-        state.cache[cacheKey(listingFromFilm(pendingRatings))] = { movie: rated, at: now.toISOString() }
+        state.cache[cacheKey(pendingRatings)] = { movie: rated, at: now.toISOString() }
         if (budget.remaining() < 1) return state
         state.films = sortFilms(state.films)
         await io.save(state)
@@ -263,31 +241,24 @@ export async function advanceSync(
           return state
         }
         pendingSynopsis.movie = filled
-        state.cache[cacheKey(listingFromFilm(pendingSynopsis))] = { movie: filled, at: now.toISOString() }
+        state.cache[cacheKey(pendingSynopsis)] = { movie: filled, at: now.toISOString() }
         if (budget.remaining() < 1) return state
         state.films = sortFilms(state.films)
         await io.save(state)
         continue
       }
-      const previousFetched = state.fetched_at
+      if (budget.remaining() < 1) return state
       state.phase = 'ready'
-      state.fetched_at = now.toISOString()
-      state.queue = []
-      if (budget.remaining() < 1) {
-        state.phase = 'enrich'
-        state.fetched_at = previousFetched
-        return state
-      }
       await io.save(state)
       await syncCatalog(state, io, budget)
       return state
     }
-    const listing = listingFromFilm(next)
-    const key = cacheKey(listing)
+    const key = cacheKey(next)
     const cached = usableCache(state.cache[key], now.getTime())
     if (cached) {
       if (budget.remaining() < 1) return state
       next.movie = cached.movie
+      next.year ??= cached.movie?.year ?? null
       next.tmdb_checked = true
       state.films = sortFilms(state.films)
       await io.save(state)
@@ -296,13 +267,14 @@ export async function advanceSync(
     if (budget.remaining() < 5) return state
     let movie: StoredMovie | null
     try {
-      movie = await io.enrich(listing)
+      movie = await io.enrich(next)
     } catch {
       failedEnrich.add(next.nos_id)
       continue
     }
     state.cache[key] = { movie, at: now.toISOString() }
     next.movie = movie
+    next.year ??= movie?.year ?? null
     next.tmdb_checked = true
     state.films = sortFilms(state.films)
     await io.save(state)
@@ -310,25 +282,75 @@ export async function advanceSync(
   return state
 }
 
-function upsertFilm(state: SyncState, listing: NosListing, sessions: NosSession[], now: number): void {
-  const previous = state.films.find((film) => film.nos_id === listing.nosId)
-  const cached = usableCache(state.cache[cacheKey(listing)], now)
-  const movie = cached ? cached.movie : previous?.tmdb_checked ? previous.movie : null
-  const checked = Boolean(cached) || Boolean(previous?.tmdb_checked)
-  const film: BillFilm = {
-    nos_id: listing.nosId,
-    nos_title: listing.title,
-    nos_original_title: listing.originalTitle,
-    nos_url: filmPageUrl(listing.detailPath),
-    nos_poster_url: listing.posterUrl,
-    nos_genre: listing.genre,
-    nos_synopsis: listing.synopsis,
-    year: listing.year,
-    sessions,
-    movie,
-    tmdb_checked: checked,
-  }
-  state.films = sortFilms([...state.films.filter((item) => item.nos_id !== listing.nosId), film])
+/** Toca pedir los horarios: una vez al día desde LIST_HOUR, con pocos reintentos espaciados. */
+export function needsList(state: Pick<SyncState, 'fetched_at' | 'attempts'>, now = new Date()): boolean {
+  const today = lisbonToday(now)
+  if (state.fetched_at && lisbonToday(new Date(state.fetched_at)) >= today) return false
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', hourCycle: 'h23' }).format(now))
+  if (hour < LIST_HOUR) return false
+  const attempts = state.attempts.map((at) => Date.parse(at)).filter((at) => lisbonToday(new Date(at)) === today)
+  return attempts.length < LIST_ATTEMPTS && now.getTime() - Math.max(0, ...attempts) >= LIST_RETRY_MS
+}
+
+const SAME_TITLE = 0.8
+
+/**
+ * Cambia el cartel por el que da Google. Cada película conserva su ficha y su id si ya estaba (o si está en la caché).
+ * Google manda en los días que cubre. Fuera de ellos vale lo guardado: después, óperas y preestrenos; antes, el día de hoy
+ * si esta vez Google empieza en mañana (ayer ya venía como «Amanhã»). Los días pasados no se guardan.
+ */
+export function applyShowtimes(state: SyncState, showings: Showing[], now: Date): void {
+  const today = lisbonToday(now)
+  const days = showings.flatMap((showing) => showing.sessions.map((session) => session.date)).sort()
+  const [firstDay = today, lastDay = today] = [days[0], days.at(-1)]
+  const uncovered = (film: BillFilm) =>
+    film.sessions.filter(({ date }) => date > lastDay || (date === today && date < firstDay))
+  const previous = [...state.films]
+  const films = showings.map((showing): BillFilm => {
+    const known = takeBest(previous, showing.title, filmTitles)
+    if (known) return { ...known, sessions: bySessionTime([...showing.sessions, ...uncovered(known)]) }
+    const film: BillFilm = {
+      nos_id: `google-${fold(showing.title).replaceAll(' ', '-')}`,
+      nos_title: showing.title,
+      nos_original_title: null,
+      nos_url: FORUM_MADEIRA.sourceUrl,
+      nos_poster_url: null,
+      nos_genre: null,
+      nos_synopsis: null,
+      year: null,
+      sessions: showing.sessions,
+      movie: null,
+      tmdb_checked: false,
+    }
+    const cached = takeBest(Object.values(state.cache), showing.title, (entry) => movieTitles(entry.movie))?.movie
+    return cached ? { ...film, movie: cached, year: cached.year, tmdb_checked: true } : film
+  })
+  const kept = previous.map((film) => ({ ...film, sessions: uncovered(film) })).filter((film) => film.sessions.length > 0)
+  state.films = sortFilms([...films, ...kept])
+  state.fetched_at = now.toISOString()
+  state.phase = 'enrich'
+}
+
+function bySessionTime(sessions: ShowSession[]): ShowSession[] {
+  return sessions.sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
+}
+
+/** Saca de la lista lo que mejor casa con el título, si se parece bastante. */
+function takeBest<T>(items: T[], title: string, titlesOf: (item: T) => string[]): T | null {
+  let best = { score: 0, at: -1 }
+  items.forEach((item, at) => {
+    const score = Math.max(0, ...titlesOf(item).map((value) => titleLikeness(title, value)))
+    if (score > best.score) best = { score, at }
+  })
+  return best.score >= SAME_TITLE ? (items.splice(best.at, 1)[0] ?? null) : null
+}
+
+function filmTitles(film: BillFilm): string[] {
+  return [film.nos_title, film.nos_original_title ?? '', ...movieTitles(film.movie)]
+}
+
+function movieTitles(movie: StoredMovie | null): string[] {
+  return movie ? [movie.title, movie.original_title, movie.title_pt, movie.title_es, movie.title_en].filter((title) => title != null) : []
 }
 
 function usableCache(entry: CacheEntry | undefined, now: number): CacheEntry | null {
@@ -337,20 +359,6 @@ function usableCache(entry: CacheEntry | undefined, now: number): CacheEntry | n
   const at = Date.parse(entry.at)
   if (!Number.isFinite(at) || now - at >= MISS_TTL_MS) return null
   return entry
-}
-
-function listingFromFilm(film: BillFilm): NosListing {
-  return {
-    nosId: film.nos_id,
-    aggregateId: film.nos_id,
-    title: film.nos_title,
-    originalTitle: film.nos_original_title,
-    detailPath: film.nos_url,
-    posterUrl: film.nos_poster_url,
-    genre: film.nos_genre,
-    year: film.year,
-    synopsis: film.nos_synopsis,
-  }
 }
 
 function sortFilms(films: BillFilm[]): BillFilm[] {
@@ -365,9 +373,8 @@ function cloneState(input: SyncState): SyncState {
   return {
     phase: input.phase,
     fetched_at: input.fetched_at,
-    queue: [...input.queue],
     films: input.films.map((film) => ({ ...film, sessions: [...film.sessions] })),
-    seen: [...input.seen],
+    attempts: [...input.attempts],
     cache: { ...input.cache },
     catalog_synced_for: input.catalog_synced_for,
   }

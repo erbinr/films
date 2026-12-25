@@ -127,6 +127,14 @@ public struct CinemaProgramme: Decodable, Sendable {
         films = ((try? box.decode([Lossy<CinemaFilm>].self, forKey: .films)) ?? []).compactMap(\.value)
     }
 
+    /// Qué hay hoy y, si no hay nada, cuándo vuelve a haber.
+    public func todayLine(_ today: String) -> String {
+        let count = films.filter { film in film.sessions.contains { $0.date == today } }.count
+        if count > 0 { return count == 1 ? "Hoy se proyecta 1 película." : "Hoy se proyectan \(count) películas." }
+        guard let next = films.flatMap(\.sessions).map(\.date).filter({ $0 > today }).min() else { return "Hoy no hay funciones." }
+        return "Hoy no hay funciones. Próximo día: \(Cinema.dayLabel(next, today: today).lowercased())."
+    }
+
     /// Primero lo que tiene función más pronto; lo que ya no tiene, al final.
     public func ordered(today: String, now: String) -> [CinemaFilm] {
         films.sorted { a, b in

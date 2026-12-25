@@ -9,6 +9,7 @@ struct CinemaSection: View {
 
     var body: some View {
         if let chosen, let programme = store.programme {
+            Text(programme.todayLine(Format.today())).font(.sans(15)).foregroundStyle(.acomodador)
             PosterStrip(items: films.map { .init(id: $0.id, title: $0.movie.primaryTitle, poster: $0.movie.posterURL, badge: badge($0)) }, selected: chosen.id, onSelect: choose)
             CinemaFeature(film: chosen).id(chosen.id)
             Text(credit(programme)).font(.sans(13)).foregroundStyle(.acomodador).padding(.top, 13)
@@ -27,9 +28,9 @@ struct CinemaSection: View {
     }
 
     private func credit(_ programme: CinemaProgramme) -> AttributedString {
-        var text = "\(programme.theater.name), Funchal. Horarios de [Cinemas NOS](\(programme.theater.source_url))"
+        var text = "\(programme.theater.name), Funchal. Horarios de Google"
         if let date = programme.fetchedAt.flatMap(Format.date) { text += ", actualizados \(Format.age(since: date))" }
-        return (try? AttributedString(markdown: text + ".")) ?? AttributedString(text)
+        return (try? AttributedString(markdown: text + ". Confírmalos en [Cinemas NOS](\(programme.theater.source_url)).")) ?? AttributedString(text)
     }
 }
 
@@ -77,7 +78,7 @@ private struct CinemaFeature: View {
     }
 }
 
-/// Funciones por día: hora grande, sala y formato, y la versión. Tocar una abre la compra en NOS.
+/// Funciones por día. Tocar una abre la compra en NOS.
 private struct Sessions: View {
     let film: CinemaFilm
     @State private var day: String?

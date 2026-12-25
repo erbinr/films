@@ -3,31 +3,44 @@ import {
   Budget,
   SUBREQUEST_BUDGET,
   advanceSync,
-  cacheKey,
+  applyShowtimes,
   emptySync,
   needsCatalogSync,
+  needsList,
   needsRatings,
   needsSynopsis,
   progressOf,
+  type BillFilm,
   type StoredMovie,
   type SyncIO,
   type SyncState,
 } from './cinema-sync'
-import type { NosListing } from './nos'
+import type { Showing } from './showtimes'
 
 const NOW = new Date('2026-11-14T12:00:00Z')
 
-function listing(index: number): NosListing {
+function session(date: string, time = '18:00') {
+  return { date, time, version: null, format: null, room: null }
+}
+
+function showing(index: number, date = '2026-11-14'): Showing {
+  return { title: `Filme ${index}`, sessions: [session(date)] }
+}
+
+function billFilm(patch: Partial<BillFilm> = {}): BillFilm {
   return {
-    nosId: `nos-${index}`,
-    aggregateId: `agg-${index}`,
-    title: `Filme ${index}`,
-    originalTitle: `Film ${index}`,
-    detailPath: `/filmes/film-${index}.html`,
-    posterUrl: `https://cdn.nos.pt/${index}.jpg`,
-    genre: 'Drama',
+    nos_id: 'nos-1',
+    nos_title: 'Filme 1',
+    nos_original_title: 'Film 1',
+    nos_url: 'https://www.cinemas.nos.pt/filmes/film-1.html',
+    nos_poster_url: null,
+    nos_genre: 'Drama',
+    nos_synopsis: null,
     year: 2026,
-    synopsis: null,
+    sessions: [session('2026-11-14')],
+    movie: movie(1),
+    tmdb_checked: true,
+    ...patch,
   }
 }
 
@@ -59,22 +72,17 @@ function movie(index: number): StoredMovie {
   }
 }
 
-function ioFor(budget: Budget, listings: NosListing[], enrichCost: number): SyncIO {
+function ioFor(budget: Budget, showings: Showing[], enrichCost: number): SyncIO {
   return {
     async list() {
       if (!budget.charge()) throw new Error('presupuesto')
-      return listings.map((item) => ({ ...item }))
+      return showings
     },
-    async sessions() {
-      if (!budget.charge()) throw new Error('presupuesto')
-      return [{ date: '2026-11-14', time: '18:00', version: 'VO', format: '2D', room: 'Sala 1' }]
-    },
-    async enrich(item) {
+    async enrich(film) {
       for (let step = 0; step < enrichCost; step += 1) {
         if (!budget.charge()) throw new Error('presupuesto')
       }
-      const index = Number(item.nosId.replace('nos-', ''))
-      return movie(index)
+      return movie(Number(film.nos_title.replace('Filme ', '')))
     },
     async ratings(movie) {
       return movie
@@ -91,93 +99,67 @@ function ioFor(budget: Budget, listings: NosListing[], enrichCost: number): Sync
   }
 }
 
-async function runUntilFresh(listings: NosListing[], enrichCost: number, seed?: SyncState) {
+async function runUntilFresh(showings: Showing[], enrichCost: number, seed?: SyncState) {
   let state = seed ?? emptySync()
   let invocations = 0
   let maxUsed = 0
   while (invocations < 20 && !progressOf(state, 0, NOW.getTime()).fresh) {
     invocations += 1
     const budget = new Budget()
-    if (!budget.charge()) break
-    state = await advanceSync(state, ioFor(budget, listings, enrichCost), budget, NOW)
+    budget.charge()
+    state = await advanceSync(state, ioFor(budget, showings, enrichCost), budget, NOW)
     maxUsed = Math.max(maxUsed, budget.used)
   }
   return { state, invocations, maxUsed }
 }
 
 describe('advanceSync', () => {
-  it('no llama a NOS ni a TMDB cuando el cartel está fresco', async () => {
-    const state: SyncState = { ...emptySync(), phase: 'ready', fetched_at: NOW.toISOString(), films: [] }
-    let calls = 0
+  it('no pide nada cuando el cartel es de hoy y está completo', async () => {
+    const state: SyncState = { ...emptySync(), fetched_at: NOW.toISOString() }
     const budget = new Budget()
-    const next = await advanceSync(
-      state,
-      {
-        async list() {
-          calls += 1
-          return []
-        },
-        async sessions() {
-          calls += 1
-          return []
-        },
-        async enrich() {
-          calls += 1
-          return null
-        },
-        async ratings(movie) {
-          return movie
-        },
-        async synopsis(movie) {
-          calls += 1
-          return movie
-        },
-        async catalog() {
-          calls += 1
-        },
-        async save() {
-          calls += 1
-        },
-      },
-      budget,
-      NOW,
-    )
-    expect(calls).toBe(0)
+    const next = await advanceSync(state, ioFor(budget, [], 4), budget, NOW)
+    expect(budget.used).toBe(0)
     expect(progressOf(next, 0, NOW.getTime())).toMatchObject({ pending: 0, fresh: true })
   })
 
-  it('guarda sesiones antes de pedir TMDB y reanuda en la siguiente invocación', async () => {
-    const listings = [0, 1, 2].map(listing)
+  it('guarda los horarios antes de pedir TMDB y sigue en la siguiente invocación', async () => {
     const budget = new Budget(8)
     budget.charge()
-    const first = await advanceSync(emptySync(), ioFor(budget, listings, 4), budget, NOW)
-    expect(first.phase === 'sessions' || first.films.length > 0).toBe(true)
-    expect(first.films.length).toBeGreaterThan(0)
-    expect(first.films.every((film) => film.movie == null || film.tmdb_checked)).toBe(true)
+    const first = await advanceSync(emptySync(), ioFor(budget, [0, 1, 2].map((index) => showing(index)), 4), budget, NOW)
+    expect(first.films).toHaveLength(3)
+    expect(first.phase).toBe('enrich')
     expect(budget.used).toBeLessThanOrEqual(8)
-    const progress = progressOf(first, budget.used, NOW.getTime())
-    expect(progress.pending).toBeGreaterThan(0)
-    expect(progress.done).toBeGreaterThan(0)
+    expect(progressOf(first, budget.used, NOW.getTime()).pending).toBeGreaterThan(0)
   })
 
-  it('cuenta las invocaciones de un cartel de 20 películas', async () => {
-    const listings = Array.from({ length: 20 }, (_, index) => listing(index))
-    const cold = await runUntilFresh(listings, 4)
-    expect(cold.maxUsed).toBeLessThanOrEqual(SUBREQUEST_BUDGET)
-    expect(cold.state.phase).toBe('ready')
-    expect(cold.state.films).toHaveLength(20)
-    expect(cold.state.films.every((film) => film.tmdb_checked && film.movie)).toBe(true)
+  it('completa un cartel de 20 películas sin pasarse del presupuesto y sin volver a pedir horarios', async () => {
+    const { state, maxUsed } = await runUntilFresh(Array.from({ length: 20 }, (_, index) => showing(index)), 4)
+    expect(maxUsed).toBeLessThanOrEqual(SUBREQUEST_BUDGET)
+    expect(state.films).toHaveLength(20)
+    expect(state.films.every((film) => film.tmdb_checked && film.movie && film.year === 2026)).toBe(true)
+    expect(state.attempts).toEqual([NOW.toISOString()])
+  })
 
-    const warmSeed: SyncState = {
-      ...emptySync(),
-      cache: Object.fromEntries(listings.map((item, index) => [cacheKey(item), { movie: movie(index), at: NOW.toISOString() }])),
+  it('si los horarios fallan, apunta el intento y conserva el cartel guardado', async () => {
+    const saved: SyncState[] = []
+    const budget = new Budget()
+    const io: SyncIO = {
+      ...ioFor(budget, [], 4),
+      list: async () => { throw new Error('SerpApi respondió 429') },
+      save: async (state) => { saved.push(structuredClone(state)) },
     }
-    const warm = await runUntilFresh(listings, 4, warmSeed)
-    expect(warm.maxUsed).toBeLessThanOrEqual(SUBREQUEST_BUDGET)
-    expect(cold.invocations).toBe(5)
-    expect(warm.invocations).toBe(2)
-    expect(warm.state.films).toHaveLength(20)
-    expect(warm.state.films.every((film) => film.tmdb_checked)).toBe(true)
+    const state: SyncState = { ...emptySync(), fetched_at: '2026-11-13T06:00:00.000Z', films: [billFilm()] }
+    await expect(advanceSync(state, io, budget, NOW)).rejects.toThrow('429')
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ attempts: [NOW.toISOString()], fetched_at: '2026-11-13T06:00:00.000Z' })
+    expect(saved[0]?.films).toHaveLength(1)
+  })
+
+  it('sin permiso para pedir horarios solo completa fichas', async () => {
+    const budget = new Budget()
+    const next = await advanceSync({ ...emptySync(), films: [billFilm()] }, { ...ioFor(budget, [], 4), list: undefined }, budget, NOW)
+    expect(next.attempts).toEqual([])
+    expect(next.films).toHaveLength(1)
   })
 
   it('rellena la sinopsis de una ficha ya cacheada sin volver a pedir el cartel', async () => {
@@ -188,21 +170,7 @@ describe('advanceSync', () => {
       ...emptySync(),
       phase: 'ready',
       fetched_at: NOW.toISOString(),
-      films: [
-        {
-          nos_id: 'nos-1',
-          nos_title: 'Filme 1',
-          nos_original_title: 'Film 1',
-          nos_url: 'https://www.cinemas.nos.pt/filmes/film-1.html?cinema=ForumMadeira',
-          nos_poster_url: null,
-          nos_genre: 'Drama',
-          nos_synopsis: 'Texto NOS',
-          year: 2026,
-          sessions: [{ date: '2026-11-14', time: '18:00', version: 'VO', format: '2D', room: 'Sala 1' }],
-          movie: filmMovie,
-          tmdb_checked: true,
-        },
-      ],
+      films: [billFilm({ movie: filmMovie, nos_synopsis: 'Texto NOS' })],
     }
     let listed = 0
     let synopsisCalls = 0
@@ -213,9 +181,6 @@ describe('advanceSync', () => {
       {
         async list() {
           listed += 1
-          return []
-        },
-        async sessions() {
           return []
         },
         async enrich() {
@@ -254,21 +219,7 @@ describe('volcado al catálogo', () => {
       ...emptySync(),
       phase: 'ready',
       fetched_at: NOW.toISOString(),
-      films: [
-        {
-          nos_id: 'nos-1',
-          nos_title: 'Filme 1',
-          nos_original_title: 'Film 1',
-          nos_url: 'https://www.cinemas.nos.pt/filmes/film-1.html',
-          nos_poster_url: null,
-          nos_genre: 'Drama',
-          nos_synopsis: null,
-          year: 2026,
-          sessions: [{ date: '2026-11-14', time: '18:00', version: 'VO', format: '2D', room: 'Sala 1' }],
-          movie: movie(1),
-          tmdb_checked: true,
-        },
-      ],
+      films: [billFilm()],
       ...overrides,
     }
   }
@@ -278,9 +229,6 @@ describe('volcado al catálogo', () => {
     const io: SyncIO = {
       async list() {
         calls.list += 1
-        return []
-      },
-      async sessions() {
         return []
       },
       async enrich() {
@@ -306,8 +254,7 @@ describe('volcado al catálogo', () => {
   }
 
   it('vuelca al catálogo al cerrar el cartel y no repite en el siguiente tick', async () => {
-    const listings = [0, 1, 2].map(listing)
-    const { state } = await runUntilFresh(listings, 4)
+    const { state } = await runUntilFresh([0, 1, 2].map((index) => showing(index)), 4)
     expect(state.catalog_synced_for).toBe(state.fetched_at)
     expect(needsCatalogSync(state)).toBe(false)
 
@@ -418,5 +365,76 @@ describe('needsRatings', () => {
     const skipped = { ...movie(1), imdb_rating: null, rt_score: null, ratings_source: 'skipped' as const, ratings_checked_at: null, imdb_id: null }
     expect(needsRatings(skipped, false, now)).toBe(false)
     expect(needsRatings(skipped, true, now)).toBe(true)
+  })
+})
+
+describe('needsList', () => {
+  const at = (iso: string) => new Date(iso)
+  const due = { fetched_at: '2026-12-24T05:00:00.000Z', attempts: [] as string[] }
+
+  it('una vez al día, desde las 5:00 de Lisboa', () => {
+    expect(needsList(due, at('2026-12-25T04:50:00Z'))).toBe(false)
+    expect(needsList(due, at('2026-12-25T05:00:00Z'))).toBe(true)
+    expect(needsList({ ...due, fetched_at: '2026-12-25T05:00:00.000Z' }, at('2026-12-25T23:00:00Z'))).toBe(false)
+    expect(needsList({ fetched_at: null, attempts: [] }, at('2026-12-25T12:00:00Z'))).toBe(true)
+  })
+
+  it('tras un fallo espera una hora y se rinde al tercer intento del día', () => {
+    const attempts = ['2026-12-25T05:00:00.000Z']
+    expect(needsList({ ...due, attempts }, at('2026-12-25T05:50:00Z'))).toBe(false)
+    expect(needsList({ ...due, attempts }, at('2026-12-25T06:00:00Z'))).toBe(true)
+    const three = [...attempts, '2026-12-25T06:00:00.000Z', '2026-12-25T07:00:00.000Z']
+    expect(needsList({ ...due, attempts: three }, at('2026-12-25T20:00:00Z'))).toBe(false)
+    expect(needsList({ ...due, attempts: three }, at('2026-12-26T05:00:00Z'))).toBe(true)
+  })
+})
+
+describe('applyShowtimes', () => {
+  const now = new Date('2026-12-25T09:35:00Z')
+  const seeded = (films: BillFilm[], cache: SyncState['cache'] = {}) => ({ ...emptySync(), films, cache })
+
+  it('conserva la ficha aunque Google escriba el título de otra forma', () => {
+    const asterix = billFilm({ nos_id: 'asterix', nos_title: 'Astérix - O Reino da Núbia (VP)', nos_original_title: 'Astérix et le Royaume de Nubie' })
+    const angry = billFilm({ nos_id: 'angry', nos_title: 'Angry Birds 3 - O Filme (VP)', nos_original_title: 'The Angry Birds Movie 3' })
+    const state = seeded([asterix, angry])
+    applyShowtimes(state, [
+      { title: 'Astérix - Le Royaume de Nubie', sessions: [session('2026-12-26')] },
+      { title: 'Angry Birds 3: O Filme', sessions: [session('2026-12-26')] },
+    ], now)
+    expect(state.films.map((film) => film.nos_id).sort()).toEqual(['angry', 'asterix'])
+    expect(state.films.every((film) => film.tmdb_checked && film.sessions.length === 1)).toBe(true)
+  })
+
+  it('no confunde entregas de una saga', () => {
+    const state = seeded([billFilm({ nos_title: 'Angry Birds 2 - O Filme', nos_original_title: null, movie: null })])
+    applyShowtimes(state, [{ title: 'Angry Birds 3: O Filme', sessions: [session('2026-12-26')] }], now)
+    expect(state.films).toHaveLength(1)
+    expect(state.films[0]).toMatchObject({ nos_id: 'google-angry-birds-3-o-filme', tmdb_checked: false })
+  })
+
+  it('una película que vuelve recupera su ficha de la caché', () => {
+    const state = seeded([], { 'film 7|2026': { movie: movie(7), at: NOW.toISOString() } })
+    applyShowtimes(state, [showing(7, '2026-12-26')], now)
+    expect(state.films[0]).toMatchObject({ tmdb_checked: true, year: 2026, movie: { tmdb_id: 1007 } })
+  })
+
+  it('si Google no trae hoy, conserva lo de hoy que ya se sabía', () => {
+    const both = billFilm({ sessions: [session('2026-12-24'), session('2026-12-25', '21:00')] })
+    const lastDay = billFilm({ nos_id: 'last', nos_title: 'Eu Sou Rocky', nos_original_title: null, movie: null, sessions: [session('2026-12-25')] })
+    const state = seeded([both, lastDay])
+    applyShowtimes(state, [showing(1, '2026-12-26')], now)
+    expect(state.films.map((film) => [film.nos_id, film.sessions.map((item) => item.date)])).toEqual([
+      ['last', ['2026-12-25']],
+      ['nos-1', ['2026-12-25', '2026-12-26']],
+    ])
+  })
+
+  it('quita lo que salió del cartel y guarda lo que es posterior a lo que cubre Google', () => {
+    const gone = billFilm({ nos_id: 'gone', nos_title: 'Eu Sou Rocky', movie: null, sessions: [session('2026-12-26')] })
+    const opera = billFilm({ nos_id: 'opera', nos_title: 'RBO - Tosca', movie: null, sessions: [session('2027-05-05', '19:00')] })
+    const state = seeded([gone, opera])
+    applyShowtimes(state, [showing(1, '2026-12-30')], now)
+    expect(state.films.map((film) => film.nos_id)).toEqual(['google-filme-1', 'opera'])
+    expect(state).toMatchObject({ phase: 'enrich', fetched_at: now.toISOString() })
   })
 })
