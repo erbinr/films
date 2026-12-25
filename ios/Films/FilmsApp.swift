@@ -43,14 +43,19 @@ struct RootView: View {
     /// La bienvenida espera a que acabe el arranque y a saber si ya hay sesión.
     private var offersWelcome: Bool { !splash && account.ready && account.user == nil && !settings.welcomed }
 
-    // Partido en trozos: junto, el compilador de Swift no llega a resolver los tipos.
-    var body: some View {
+    /// Las pantallas con lo que arranca al abrir: catálogo, sesión y bienvenida.
+    private var started: some View {
         screens
             .sensoryFeedback(trigger: account.toast?.id) { _, id in id == nil ? nil : account.toast?.failed == true ? .error : .success }
             .task { await catalog.start() }
             .task { await account.start() }
             .onChange(of: offersWelcome) { if offersWelcome { router.sheet = .welcome } }
             .onChange(of: account.user?.id) { _, id in if id != nil { settings.welcomed = true } }
+    }
+
+    // Partido en trozos: junto, el compilador de Swift no llega a resolver los tipos.
+    var body: some View {
+        started
             .task(id: settings.country) { await catalog.prepareRegion() }
             .onChange(of: settings.country) { account.settingsChanged() }
             .onChange(of: settings.accent) { account.settingsChanged() }
