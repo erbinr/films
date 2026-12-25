@@ -182,7 +182,7 @@ Los horarios son los que enseña Google para el cine, leídos con [SerpApi](http
 
 - Una búsqueda al día, desde las 5:00 de Lisboa. Si falla, hasta 3 intentos separados una hora (`needsList`). Como mucho son 93 búsquedas al mes; el plan gratuito da 250.
 - Las visitas a la web nunca piden horarios: solo el cron y `POST /api/admin/cinema/refresh`, con el mismo tope.
-- Google trae los días hasta el miércoles, sin sala ni versión. Si un día falla, se sigue viendo lo guardado. Lo posterior a esos días que ya estaba (óperas, preestrenos) se conserva hasta que Google lo cubra.
+- Google trae los días hasta el miércoles, sin sala ni versión. Si un día falla, se sigue viendo lo guardado. Lo que ya estaba fuera de esos días (óperas y preestrenos posteriores, o el día de hoy si Google empieza en mañana) se conserva.
 - Las horas de los intentos se guardan en `films_cinema_bill.seen` (antes, ids de NOS); `queue` ya no se usa. No hace falta migración.
 - Sin el secreto `SERPAPI_KEY` no se piden horarios y el cartel se queda como esté.
 

@@ -418,6 +418,17 @@ describe('applyShowtimes', () => {
     expect(state.films[0]).toMatchObject({ tmdb_checked: true, year: 2026, movie: { tmdb_id: 1007 } })
   })
 
+  it('si Google no trae hoy, conserva lo de hoy que ya se sabía', () => {
+    const both = billFilm({ sessions: [session('2026-12-24'), session('2026-12-25', '21:00')] })
+    const lastDay = billFilm({ nos_id: 'last', nos_title: 'Eu Sou Rocky', nos_original_title: null, movie: null, sessions: [session('2026-12-25')] })
+    const state = seeded([both, lastDay])
+    applyShowtimes(state, [showing(1, '2026-12-26')], now)
+    expect(state.films.map((film) => [film.nos_id, film.sessions.map((item) => item.date)])).toEqual([
+      ['last', ['2026-12-25']],
+      ['nos-1', ['2026-12-25', '2026-12-26']],
+    ])
+  })
+
   it('quita lo que salió del cartel y guarda lo que es posterior a lo que cubre Google', () => {
     const gone = billFilm({ nos_id: 'gone', nos_title: 'Eu Sou Rocky', movie: null, sessions: [session('2026-12-26')] })
     const opera = billFilm({ nos_id: 'opera', nos_title: 'RBO - Tosca', movie: null, sessions: [session('2027-05-05', '19:00')] })

@@ -296,15 +296,19 @@ const SAME_TITLE = 0.8
 
 /**
  * Cambia el cartel por el que da Google. Cada película conserva su ficha y su id si ya estaba (o si está en la caché).
- * Google solo llega hasta unos días: lo guardado para después (óperas, preestrenos) se mantiene hasta que Google lo cubra.
+ * Google manda en los días que cubre. Fuera de ellos vale lo guardado: después, óperas y preestrenos; antes, el día de hoy
+ * si esta vez Google empieza en mañana (ayer ya venía como «Amanhã»). Los días pasados no se guardan.
  */
 export function applyShowtimes(state: SyncState, showings: Showing[], now: Date): void {
-  const lastDay = showings.flatMap((showing) => showing.sessions.map((session) => session.date)).sort().at(-1) ?? lisbonToday(now)
-  const later = (film: BillFilm) => film.sessions.filter((session) => session.date > lastDay)
+  const today = lisbonToday(now)
+  const days = showings.flatMap((showing) => showing.sessions.map((session) => session.date)).sort()
+  const [firstDay = today, lastDay = today] = [days[0], days.at(-1)]
+  const uncovered = (film: BillFilm) =>
+    film.sessions.filter(({ date }) => date > lastDay || (date >= today && date < firstDay))
   const previous = [...state.films]
   const films = showings.map((showing): BillFilm => {
     const known = takeBest(previous, showing.title, filmTitles)
-    if (known) return { ...known, sessions: [...showing.sessions, ...later(known)] }
+    if (known) return { ...known, sessions: bySessionTime([...showing.sessions, ...uncovered(known)]) }
     const film: BillFilm = {
       nos_id: `google-${fold(showing.title).replaceAll(' ', '-')}`,
       nos_title: showing.title,
@@ -321,10 +325,14 @@ export function applyShowtimes(state: SyncState, showings: Showing[], now: Date)
     const cached = takeBest(Object.values(state.cache), showing.title, (entry) => movieTitles(entry.movie))?.movie
     return cached ? { ...film, movie: cached, year: cached.year, tmdb_checked: true } : film
   })
-  const kept = previous.map((film) => ({ ...film, sessions: later(film) })).filter((film) => film.sessions.length > 0)
+  const kept = previous.map((film) => ({ ...film, sessions: uncovered(film) })).filter((film) => film.sessions.length > 0)
   state.films = sortFilms([...films, ...kept])
   state.fetched_at = now.toISOString()
   state.phase = 'enrich'
+}
+
+function bySessionTime(sessions: ShowSession[]): ShowSession[] {
+  return sessions.sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
 }
 
 /** Saca de la lista lo que mejor casa con el título, si se parece bastante. */
