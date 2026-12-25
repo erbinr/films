@@ -22,7 +22,8 @@ jobs:
       - run: swift test --package-path ios/FilmsCore
 
   app:
-    # Los minutos de macOS cuestan diez veces más: solo si la lógica pasa sus tests.
+    # Los minutos de macOS cuestan diez veces más: la app se prueba en Xcode y esto solo corre al lanzarlo a mano.
+    if: github.event_name == 'workflow_dispatch'
     needs: core
     runs-on: macos-26
     timeout-minutes: 25

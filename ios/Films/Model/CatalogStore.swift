@@ -17,7 +17,7 @@ final class CatalogStore {
     private var byId: [String: Movie] = [:]
     @ObservationIgnored private let settings: Settings
     @ObservationIgnored private let api = FilmsAPI()
-    @ObservationIgnored private let store = SnapshotStore(directory: .cachesDirectory.appending(path: "films"))
+    @ObservationIgnored private let store = FileStore<Snapshot>(directory: .cachesDirectory.appending(path: "films"), name: "catalogo-v1")
     private static let maxAge: TimeInterval = 10 * 60
 
     init(settings: Settings) {
@@ -40,6 +40,7 @@ final class CatalogStore {
     }
 
     func movie(_ id: String) -> Movie? { byId[id] }
+    func movie(tmdbId: Int) -> Movie? { movies.first { $0.tmdbId == tmdbId } }
 
     func start() async {
         guard movies.isEmpty else { return }
@@ -66,6 +67,17 @@ final class CatalogStore {
         } catch {
             failed = true
         }
+    }
+
+    /// Descarga completa aunque haya otra en marcha: la que ya corría no trae lo que se acaba de agregar.
+    func reload() async {
+        while loading { try? await Task.sleep(for: .milliseconds(100)) }
+        await refresh()
+    }
+
+    /// Lo que cambió en las plataformas del país, para la campana del Perfil.
+    func changes() async -> [AvailabilityChange] {
+        (try? await api.availabilityChanges(country: settings.country)) ?? []
     }
 
     private func apply(_ snapshot: Snapshot) {

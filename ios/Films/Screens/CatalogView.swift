@@ -5,6 +5,7 @@ struct CatalogView: View {
     @Environment(CatalogStore.self) private var catalog
     @Environment(Settings.self) private var settings
     @Environment(Router.self) private var router
+    @Environment(AccountStore.self) private var account
     @Environment(\.accent) private var accent
     @AppStorage("sort") private var storedSort = SortKey.added.rawValue
     @State private var filtersOpen = false
@@ -13,45 +14,82 @@ struct CatalogView: View {
     var body: some View {
         CatalogGate {
             let filters = router.filters
-            let pool = catalog.pool(includeHidden: filters.wantsHidden)
+            let source = router.shelf == .watched ? catalog.movies : catalog.pool(includeHidden: filters.wantsHidden)
+            let pool = moviesOnShelf(source, statuses: account.library.statuses, shelf: router.shelf)
             let visible = filterMovies(pool, filters, country: settings.country)
             let people = matchPeople(catalog.movies, query: filters.query)
             ScrollView {
                 VStack(alignment: .leading, spacing: 13) {
                     StaleNotice()
                     searchBar
-                    if filtersOpen {
-                        FilterPanel(pool: pool, count: visible.count) { withAnimation { filtersOpen = false } }
-                            .transition(.opacity)
-                    } else if !activeFilters.isEmpty {
-                        activeChips
-                    }
+                    shelves
+                    if !activeFilters.isEmpty { activeChips }
                     if !people.isEmpty { peopleRow(people) }
                     if catalog.region?.status == "pending" {
                         Text("Estamos cargando la disponibilidad en \(settings.countryName). Algunas fichas pueden faltar todavía.")
                             .font(.sans(14)).foregroundStyle(.acomodador)
                     }
                     if visible.isEmpty {
-                        Text("Ninguna película pasa ese filtro en \(settings.countryName).")
-                            .font(.sans(17)).foregroundStyle(.acomodador).padding(.top, 30)
+                        empty(pool)
                     } else {
                         MovieGrid(items: visible) { MovieCard(movie: $0) }.padding(.top, 8)
+                    }
+                    if !filters.query.trimmed.isEmpty {
+                        Button { router.sheet = account.user == nil ? .signIn : .search(filters.query.trimmed) } label: {
+                            Label("Buscar «\(filters.query.trimmed)» fuera de Films", systemImage: "magnifyingglass")
+                        }
+                        .buttonStyle(QuietButtonStyle())
+                        .padding(.top, 13)
                     }
                     TMDBNotice()
                 }
                 .padding(.horizontal, Metrics.margin)
                 .padding(.top, 13)
             }
+            .rootScreen()
+            .sheet(isPresented: $filtersOpen) { FilterPanel(pool: pool, count: visible.count) }
             .scrollDismissesKeyboard(.immediately)
             .refreshable { await catalog.refresh() }
         }
+        .onAppear { if account.user == nil { router.shelf = .room } }
         .onAppear { router.filters.sort = SortKey(rawValue: storedSort) ?? .added }
         .onChange(of: router.filters.sort) { _, sort in storedSort = sort.rawValue }
     }
 
+    @ViewBuilder private func empty(_ pool: [Movie]) -> some View {
+        if pool.isEmpty, router.shelf != .room {
+            EmptyNote(text: router.shelf == .watched ? "Todavía no marcaste ninguna como vista." : "No has ocultado ninguna película.")
+        } else {
+            Text("Ninguna película pasa ese filtro en \(settings.countryName).").font(.sans(17)).foregroundStyle(.acomodador).padding(.top, 30)
+        }
+    }
+
+    /// Qué estantería se mira y, al otro lado, el sorteo.
+    private var shelves: some View {
+        @Bindable var router = router
+        return HStack(spacing: 9) {
+            if account.user != nil {
+                Segmented("Estantería", selection: $router.shelf, options: Shelf.allCases) { $0.label }
+            } else {
+                Spacer(minLength: 0)
+            }
+            Button { router.sorteoOpen = true } label: {
+                Label("Sorteo", systemImage: "dice")
+                    .font(.sans(15))
+                    .foregroundStyle(.pantalla)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(.butaca, in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityIdentifier("sorteo")
+        }
+    }
+
     private var searchBar: some View {
         @Bindable var router = router
-        let highlighted = filtersOpen || !activeFilters.isEmpty
+        let highlighted = !activeFilters.isEmpty
         return HStack(spacing: 9) {
             HStack {
                 TextField("Buscar", text: $router.filters.query, prompt: Text("Título, director, actor…").foregroundStyle(.acomodador))
@@ -72,7 +110,7 @@ struct CatalogView: View {
             .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(searching ? accent : .borde) }
             Button {
                 searching = false
-                withAnimation(.easeOut(duration: 0.2)) { filtersOpen.toggle() }
+                filtersOpen = true
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "slider.horizontal.3")
@@ -84,7 +122,6 @@ struct CatalogView: View {
                             .frame(minWidth: 21, minHeight: 21)
                             .background(accent, in: .circle)
                     }
-                    Image(systemName: "chevron.down").font(.system(size: 12)).rotationEffect(.degrees(filtersOpen ? 180 : 0))
                 }
                 .font(.sans(15))
                 .foregroundStyle(highlighted ? .pantalla : .acomodador)

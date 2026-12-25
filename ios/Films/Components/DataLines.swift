@@ -60,6 +60,8 @@ struct ScoresLine: View {
 struct WatchTag: View {
     let movie: Movie
     var withProvider = false
+    /// En las tarjetas, con menos aire a los lados.
+    var compact = false
     @Environment(Settings.self) private var settings
     @Environment(CatalogStore.self) private var catalog
     @Environment(\.accent) private var accent
@@ -73,19 +75,19 @@ struct WatchTag: View {
                     Text(providerLabel(best.provider, names: catalog.providerNames)).font(.sans(11)).opacity(0.8)
                 }
             }
-            .tag(foreground: included ? .tinta : .pantalla, fill: included ? accent : .clear, border: included ? .clear : .acomodador)
+            .tag(compact: compact, foreground: included ? .tinta : .pantalla, fill: included ? accent : .clear, border: included ? .clear : .acomodador)
         } else if movie.inCinema {
             Text("En cines").font(.sans(11, .semibold))
-                .tag(foreground: accent, fill: .clear, border: accent.opacity(0.6))
+                .tag(compact: compact, foreground: accent, fill: .clear, border: accent.opacity(0.6))
         }
     }
 }
 
 private extension View {
-    func tag(foreground: Color, fill: Color, border: Color) -> some View {
+    func tag(compact: Bool, foreground: Color, fill: Color, border: Color) -> some View {
         lineLimit(1)
             .foregroundStyle(foreground)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, compact ? 5 : 7)
             .frame(minHeight: 21)
             .background(fill, in: .rect(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(border) }

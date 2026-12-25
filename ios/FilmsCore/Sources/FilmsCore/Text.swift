@@ -1,12 +1,12 @@
 import Foundation
 
-extension String {
+public extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var nonEmpty: String? { isEmpty ? nil : self }
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 private let spanish = Locale(identifier: "es")
-private let lisbon = TimeZone(identifier: "Europe/Lisbon")!
 
 /// Comparación sin mayúsculas ni tildes: «penelope» encuentra a «Penélope».
 public func fold(_ value: String) -> String {
@@ -49,8 +49,14 @@ extension Movie {
 // MARK: Cifras y fechas
 
 public enum Format {
+    public static let lisbon = TimeZone(identifier: "Europe/Lisbon")!
     public static func score(_ value: Double) -> String {
         String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+    }
+
+    /// Nota personal: «8», «7,5».
+    public static func rating(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : score(value)
     }
 
     public static func euro(_ value: Double) -> String {
@@ -72,6 +78,31 @@ public enum Format {
         return iso(calendar.dateComponents([.year, .month, .day], from: now))
     }
 
+    /// Día de Lisboa de una fecha con hora, como las que devuelve la base.
+    public static func lisbonDay(_ timestamp: String) -> String {
+        date(timestamp).map { today($0) } ?? String(timestamp.prefix(10))
+    }
+
+    /// Hora de Lisboa, HH:MM.
+    public static func time(_ now: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = lisbon
+        let parts = calendar.dateComponents([.hour, .minute], from: now)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    public static func timestamp(_ date: Date = Date()) -> String {
+        date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    }
+
+    /// Lee «AAAA-MM-DD» (a mediodía UTC) o una fecha con hora de PostgREST.
+    public static func date(_ value: String) -> Date? {
+        if value.count == 10 { return noon(value) }
+        return (try? Date(value, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ?? (try? Date(value, strategy: .iso8601))
+            ?? noon(String(value.prefix(10)))
+    }
+
     public static func day(_ iso: String, adding days: Int) -> String {
         guard let date = noon(iso) else { return iso }
         var calendar = Calendar(identifier: .gregorian)
@@ -80,7 +111,7 @@ public enum Format {
         return self.iso(calendar.dateComponents([.year, .month, .day], from: moved))
     }
 
-    private static let months = [
+    static let months = [
         "enero", "febrero", "marzo", "abril", "mayo", "junio",
         "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
     ]
@@ -109,7 +140,7 @@ public enum Format {
 
     private static func noon(_ iso: String) -> Date? {
         let parts = iso.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
+        guard parts.count == 3, (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))

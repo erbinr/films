@@ -97,3 +97,89 @@ struct PrimaryButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.85 : 1)
     }
 }
+
+/// Acción secundaria: misma altura que la principal, sin competir con ella.
+struct QuietButtonStyle: ButtonStyle {
+    var on = false
+    @Environment(\.accent) private var accent
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.sans(15, .medium))
+            .lineLimit(1)
+            .foregroundStyle(on ? accent : .pantalla)
+            .padding(.horizontal, 13)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(.palco, in: .rect(cornerRadius: 13))
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+/// Selector de dos a cuatro opciones del mismo peso: Casa/Cine, Los dos/Solo yo…
+struct Segmented<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [Value]
+    let label: (Value) -> String
+    @Namespace private var space
+    @Environment(\.accent) private var accent
+
+    init(_ title: String, selection: Binding<Value>, options: [Value], label: @escaping (Value) -> String) {
+        self.title = title
+        _selection = selection
+        self.options = options
+        self.label = label
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                let on = option == selection
+                Button { withAnimation(.snappy(duration: 0.22)) { selection = option } } label: {
+                    Text(label(option))
+                        .font(.sans(15, on ? .semibold : .regular))
+                        .foregroundStyle(on ? .tinta : .acomodador)
+                        .lineLimit(1)
+                        .padding(.horizontal, 13)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background { if on { Capsule().fill(accent).matchedGeometryEffect(id: "elegida", in: space) } }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(.butaca, in: .capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+/// Pastilla de una tira de opciones (géneros, días, secciones).
+struct Chip: View {
+    let text: String
+    let on: Bool
+    let action: () -> Void
+
+    init(_ text: String, on: Bool, action: @escaping () -> Void) {
+        self.text = text
+        self.on = on
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .font(.sans(14, on ? .medium : .regular))
+                .foregroundStyle(on ? .sala : .acomodador)
+                .padding(.horizontal, 15)
+                .frame(minHeight: 38)
+                .background(on ? .pantalla : .butaca, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}

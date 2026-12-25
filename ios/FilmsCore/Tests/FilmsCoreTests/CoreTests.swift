@@ -212,7 +212,7 @@ private func offer(_ provider: String = "netflix", _ type: OfferType = .subscrip
     @Test func guardaYRecuperaElCatalogo() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = SnapshotStore(directory: folder)
+        let store = FileStore<Snapshot>(directory: folder, name: "catalogo-v1")
         #expect(store.read() == nil)
         let movie = try JSONDecoder().decode(Movie.self, from: Data(Self.row.utf8))
         try store.write(Snapshot(movies: [movie], suggestions: [], providerNames: ["x": "X"], savedAt: Date(timeIntervalSince1970: 0)))

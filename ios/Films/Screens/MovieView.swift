@@ -7,6 +7,7 @@ struct MovieView: View {
     @Environment(CatalogStore.self) private var catalog
     @Environment(Settings.self) private var settings
     @Environment(Router.self) private var router
+    @Environment(AccountStore.self) private var account
     @Environment(\.accent) private var accent
 
     var body: some View {
@@ -33,8 +34,14 @@ struct MovieView: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    VStack(spacing: 9) {
+                        TrailerButton(movie: movie)
+                        MarksRow(marks: Marks(movie: movie, account: account, router: router))
+                    }
+                    if let note = partnerNote(account.partnerRows(movie.id), name: account.name(of:)) {
+                        Label(note, systemImage: "person.2").font(.sans(15)).foregroundStyle(.pantalla)
+                    }
                     credits(movie)
-                    TrailerButton(movie: movie)
                     offers(movie)
                     cinemaNote(movie)
                     if let overview = movie.overview, !overview.isEmpty { Synopsis(text: overview).padding(.top, 13) }
@@ -46,10 +53,12 @@ struct MovieView: View {
                     TMDBNotice()
                 }
                 .padding(.horizontal, Metrics.margin)
-                .padding(.top, -102)
+                .padding(.top, -128)
             }
         }
         .ignoresSafeArea(edges: .top)
+        // La luz del cartel se derrama sobre el resto de la ficha.
+        .background { ScreenLight(url: movie.posterURL, strength: 0.4) }
         .navigationTitle(movie.primaryTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -65,9 +74,9 @@ struct MovieView: View {
 
     private func backdrop(_ movie: Movie) -> some View {
         RemoteImage(url: posterURL(movie.backdropURL ?? movie.posterURL, size: .hero)) { PosterFallback() }
-            .frame(height: 300)
-            .overlay {
-                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .sala.opacity(0.5), location: 0.5), .init(color: .sala, location: 1)],
+            .frame(height: 340)
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.75), location: 0.45), .init(color: .clear, location: 1)],
                                startPoint: .top, endPoint: .bottom)
             }
             .accessibilityHidden(true)
@@ -150,6 +159,34 @@ struct MovieView: View {
     }
 }
 
+/// Tres acciones del mismo peso bajo el tráiler: Para ver, Vista y el resto en un menú.
+private struct MarksRow: View {
+    let marks: Marks
+
+    var body: some View {
+        let watched = marks.isWatched
+        HStack(spacing: 9) {
+            // Una vista no se ofrece como Para ver: su único estado es la nota.
+            if !watched {
+                Button { marks.toggleWatchlist() } label: { Label("Para ver", systemImage: marks.isListed ? "bookmark.fill" : "bookmark") }
+                    .buttonStyle(QuietButtonStyle(on: marks.isListed))
+                    .accessibilityAddTraits(marks.isListed ? .isSelected : [])
+            }
+            Button { marks.rate() } label: {
+                Label(watched ? marks.status?.rating.map { "Vista, \(Format.rating($0))" } ?? "Vista" : "Vista", systemImage: watched ? "checkmark.circle.fill" : "checkmark")
+            }
+            .buttonStyle(QuietButtonStyle(on: watched))
+            .accessibilityIdentifier("marcar-vista")
+            Menu { MarksMenu(marks: marks, full: false) } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(.pantalla)
+                    .frame(width: 51, height: 46).background(.palco, in: .rect(cornerRadius: 13))
+            }
+            .accessibilityLabel("Más acciones")
+        }
+        .contentTransition(.symbolEffect(.replace))
+    }
+}
+
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -202,7 +239,7 @@ private struct OfferList: View {
                     .frame(maxWidth: .infinity, minHeight: 47)
             }
         }
-        .background(.butaca, in: .rect(cornerRadius: 14))
+        .background(Color.butaca.opacity(0.85), in: .rect(cornerRadius: 16))
     }
 
     private func row(_ offer: Offer) -> some View {

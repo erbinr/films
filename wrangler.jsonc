@@ -24,6 +24,7 @@
   // Opcional, para IMDb y Rotten Tomatoes en Cinema: OMDB_API_KEY.
   // Avisos Web Push: VAPID_PRIVATE_KEY (secreto). VAPID_PUBLIC_KEY puede ir en vars.
   // VAPID_SUBJECT, por defecto https://films.erbinr.com.
+  // Avisos de la app de iOS, opcionales: APNS_KEY_ID, APNS_TEAM_ID y APNS_PRIVATE_KEY (el .p8 de Apple).
   // Sorteo con IA (solo Erbin y Vane), secretos opcionales: GEMINI_API_KEY y ANTHROPIC_API_KEY.
   // GEMINI_MODEL y CLAUDE_MODEL eligen el modelo de cada proveedor sin tocar código.
   // No están en secrets.required a propósito: el primer `wrangler deploy` tiene que

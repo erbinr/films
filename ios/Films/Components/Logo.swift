@@ -12,7 +12,7 @@ struct Logo: View {
             LogoShape(spin: spin).fill(accent, style: FillStyle(eoFill: true))
             LogoBody().fill(accent)
             LogoEyes().fill(Color.sala)
-            if Format.today().dropFirst(5).hasPrefix("12") { Hat() }
+            if Season.hat(Format.today()) { Hat() }
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)
