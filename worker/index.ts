@@ -18,6 +18,7 @@ type SecretEnv = Env & {
   SUPABASE_SERVICE_ROLE_KEY: string
   INGEST_TOKEN: string
   OMDB_API_KEY?: string
+  SERPAPI_KEY?: string
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   VAPID_SUBJECT?: string
@@ -115,7 +116,7 @@ async function handleCinemaRefresh(request: Request, env: SecretEnv): Promise<Re
   const auth = await authorize(request, env)
   if (auth) return auth
   try {
-    const progress = await advanceCinema(env)
+    const progress = await advanceCinema(env, { list: true })
     return json({ ok: true, ...progress })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown'
@@ -139,7 +140,7 @@ async function runCinema(env: SecretEnv): Promise<void> {
     return
   }
   try {
-    await advanceCinema(env)
+    await advanceCinema(env, { list: false })
   } catch (error) {
     console.error(JSON.stringify({ message: 'cinema batch failed', error: error instanceof Error ? error.message : 'unknown' }))
   }

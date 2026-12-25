@@ -13,7 +13,7 @@ import { PosterReveal } from '@/components/poster-reveal'
 import { HoySkeleton } from '@/components/skeletons'
 import { Synopsis } from '@/components/synopsis'
 import { Button } from '@/components/ui/button'
-import { dayChipLabel, lisbonTime, nextSession, roomLine, sessionDays, versionLabel, type CinemaSession } from '@/lib/cinema'
+import { dayChipLabel, lisbonTime, nextSession, sessionDays, todayLine, type CinemaSession } from '@/lib/cinema'
 import { lisbonToday } from '@/lib/dates'
 import type { Movie } from '@/lib/types'
 import { usePrefs } from '@/prefs/prefs-context'
@@ -123,6 +123,7 @@ export function CinemaPage() {
           La cartelera de Cinemas NOS Forum Madeira es solo de Portugal. Tu país ahora es {countryName}.
         </p>
       )}
+      <p className="mt-4 text-sm text-muted-foreground">{todayLine(films.map((film) => film.sessions), today)}</p>
       <Cartelera
         label={`En cartelera en ${programme.theater.name}`}
         items={films.map((film) => ({
@@ -136,11 +137,12 @@ export function CinemaPage() {
       />
       {current && <CinemaFeature key={current.nos_id} film={current} today={today} now={now} cinemaName={programme.theater.name} />}
       <p className="mt-10 text-xs text-muted-foreground">
-        {programme.theater.name}, Funchal. Horarios de{' '}
+        {programme.theater.name}, Funchal. Horarios de Google
+        {programme.fetched_at ? `, actualizados el ${new Date(programme.fetched_at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23', timeZone: 'Europe/Lisbon' })}` : ''}. Confírmalos en{' '}
         <a href={programme.theater.source_url} className="underline" target="_blank" rel="noreferrer">
           Cinemas NOS
         </a>
-        {programme.fetched_at ? `, actualizados el ${new Date(programme.fetched_at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23', timeZone: 'Europe/Lisbon' })}` : ''}.
+        .
         {programme.pending ? ` Faltan ${programme.pending} películas por completar.` : ''}
       </p>
     </div>
@@ -198,7 +200,7 @@ function CinemaFeature({ film, today, now, cinemaName }: { film: Film; today: st
   )
 }
 
-// Funciones por día: hora grande, sala y formato, y la versión (VO o doblada). Tocar una abre la compra en NOS.
+// Funciones por día. Tocar una hora abre la compra en NOS.
 function Sessions({ film, today, now }: { film: Film; today: string; now: string }) {
   const days = sessionDays(film.sessions)
   const upcoming = days.filter(([date]) => date >= today)
@@ -227,37 +229,22 @@ function Sessions({ film, today, now }: { film: Film; today: string; now: string
         </div>
       )}
       {shown.length === 1 && <p className="pb-1 text-xs text-muted-foreground">{dayChipLabel(shown[0][0], today)}</p>}
-      <ul>
-        {sessions.map((session) => {
-          const version = versionLabel(session.version)
+      <ul className="flex flex-wrap gap-2">
+        {sessions.map((session, index) => {
           const past = session.date === today && session.time < now
-          const room = roomLine(session)
           return (
-            <li key={`${session.date}-${session.time}-${session.version}-${session.format}-${session.room}`}>
+            <li key={`${session.time}-${index}`}>
               <a
                 href={film.nos_url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={[session.time, room, version?.text, past ? 'ya empezó' : null].filter(Boolean).join(', ')}
+                aria-label={past ? `${session.time}, ya empezó` : session.time}
                 className={cn(
-                  'grid min-h-12 grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-[var(--butaca)] py-2',
+                  'flex h-11 items-center rounded-lg bg-[var(--butaca)] px-4 text-[17px] font-semibold tabular-nums',
                   past && 'opacity-45',
                 )}
               >
-                <span className="text-[17px] font-semibold tabular-nums">{session.time}</span>
-                <span className="truncate text-xs text-muted-foreground">{room}</span>
-                {version ? (
-                  <span
-                    className={cn(
-                      'rounded-[5px] px-1.5 py-0.5 text-[11px] font-semibold',
-                      version.original ? 'bg-[#3a2f20] text-[var(--accent)]' : 'bg-[var(--palco)] text-[var(--pantalla)]',
-                    )}
-                  >
-                    {version.text}
-                  </span>
-                ) : (
-                  <span />
-                )}
+                {session.time}
               </a>
             </li>
           )

@@ -245,6 +245,8 @@ private let tokenBody = #"{"access_token":"nuevo","refresh_token":"r2","expires_
         #expect(programme.films.count == 2)
         #expect(programme.ordered(today: "2026-12-24", now: "13:00").map(\.id) == ["1", "2"])
         #expect(programme.ordered(today: "2026-12-24", now: "15:00").map(\.id) == ["2", "1"])
+        #expect(programme.todayLine("2026-12-24") == "Hoy se proyectan 2 películas.")
+        #expect(programme.todayLine("2026-12-23") == "Hoy no hay funciones. Próximo día: mañana.")
         let film = programme.films[0]
         #expect(film.movie.primaryTitle == "The Film" && film.movie.overview == "Sinopse" && film.tmdbId == nil)
         #expect(film.sessions[0].versionLabel == "Doblada" && film.sessions[0].place == "Sala 3, 2D")

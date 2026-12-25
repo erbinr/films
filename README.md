@@ -92,6 +92,7 @@ Cada `secret put` crea una versión y la publica.
 | `INGEST_TOKEN` | Un secreto largo que eliges tú. Protege `POST /api/admin/ingest` y `POST /api/admin/refresh`. |
 | `GEMINI_API_KEY` | Opcional. Clave de Gemini (Google AI Studio) para el sorteo con IA. Sin ella, Gemini no se puede elegir. |
 | `ANTHROPIC_API_KEY` | Opcional. Clave de la API de Claude para el sorteo con IA. Sin ella, Claude no se puede elegir. |
+| `SERPAPI_KEY` | Clave de SerpApi (https://serpapi.com/manage-api-key) para los horarios del cine. Sin ella, la cartelera no se actualiza. |
 | `OMDB_API_KEY` | Opcional. Clave de https://www.omdbapi.com/apikey.aspx. El cine la usa para IMDb y Rotten Tomatoes. Sin ella, solo salen si la película ya está en el catálogo. |
 
 Para `wrangler dev`, copia `.dev.vars.example` a `.dev.vars` y rellena los tres. `.dev.vars` no se commitea.
@@ -175,16 +176,19 @@ curl -sS https://films.erbinr.com/api/admin/user-signals \
 
 ## Cinema (Forum Madeira)
 
-La página `/cinema` no pide cuenta. El Worker lee el cartel en JSON, no el HTML:
+La página `/cinema` no pide cuenta. Lo primero que dice es qué se proyecta hoy.
 
-- Películas del cine: `GET https://www.cinemas.nos.pt/graphql/execute.json/cinemas/getMoviesbyTheaterID;theaterID=d895b009-af87-4393-b9e7-c334e231a903`
-- Sesiones (el mismo agregador que «Ver sessões»): `GET https://www.cinemas.nos.pt/bin/cinemas/render/getMovieSessions.getMovieSessionsAggregator.json?aggregateMovieId=<id>`
+Los horarios son los que enseña Google para el cine, leídos con [SerpApi](https://serpapi.com/showtimes-results) (`worker/showtimes.ts`). Hasta la 0.24 se leía la web de Cinemas NOS, que responde 403 al Worker desde el 20-12-2026; ahora solo se enlaza para comprar.
 
-El slug de la sala es `cinemas-nos-forum-madeira` (el nombre en minúsculas, espacios por guiones). La ficha para comprar lleva `?cinema=ForumMadeira`.
+- Una búsqueda al día, desde las 5:00 de Lisboa. Si falla, hasta 3 intentos separados una hora (`needsList`). Como mucho son 93 búsquedas al mes; el plan gratuito da 250.
+- Las visitas a la web nunca piden horarios: solo el cron y `POST /api/admin/cinema/refresh`, con el mismo tope.
+- Google trae los días hasta el miércoles, sin sala ni versión. Si un día falla, se sigue viendo lo guardado. Lo posterior a esos días que ya estaba (óperas, preestrenos) se conserva hasta que Google lo cubra.
+- Las horas de los intentos se guardan en `films_cinema_bill.seen` (antes, ids de NOS); `queue` ya no se usa. No hace falta migración.
+- Sin el secreto `SERPAPI_KEY` no se piden horarios y el cartel se queda como esté.
 
-Las sesiones se guardan primero. TMDB llega en tandas posteriores y se cachea en `films_cinema_bill.tmdb_cache`. Al cerrar el cartel, las películas con ficha TMDB se vuelcan al catálogo permanente (ver «Catálogo permanente de la cartelera»). El país sale de `production_countries` / `origin_country` en la misma ficha de TMDB. IMDb y Rotten Tomatoes se reutilizan de `films_movies` si la película ya está en el catálogo; si no, y existe `OMDB_API_KEY`, una petición a OMDb por película, también en tandas y cacheada. No hace falta migración nueva.
+Los horarios se guardan primero. TMDB llega en tandas posteriores y se cachea en `films_cinema_bill.tmdb_cache`. Al cerrar el cartel, las películas con ficha TMDB se vuelcan al catálogo permanente (ver «Catálogo permanente de la cartelera»). El país sale de `production_countries` / `origin_country` en la misma ficha de TMDB. IMDb y Rotten Tomatoes se reutilizan de `films_movies` si la película ya está en el catálogo; si no, y existe `OMDB_API_KEY`, una petición a OMDb por película, también en tandas y cacheada. No hace falta migración nueva.
 
-Cada invocación gasta como mucho 36 subrequests (el plan Free corta a los 50). Un cartel de unas 20 películas sale en unas 5 invocaciones la primera vez, y en 2 cuando la caché de TMDB ya existe. El cron de cada 10 minutos sigue solo; `POST /api/admin/cinema/refresh` avanza una tanda y responde `done` / `pending`. `GET /api/cinema` devuelve lo que haya guardado y, como mucho, arranca una tanda en segundo plano.
+Cada invocación gasta como mucho 36 subrequests (el plan Free corta a los 50). El cron de cada 10 minutos sigue solo; `POST /api/admin/cinema/refresh` avanza una tanda y responde `done` / `pending`. `GET /api/cinema` devuelve lo que haya guardado y, como mucho, arranca una tanda en segundo plano.
 
 ```bash
 curl -sS https://films.erbinr.com/api/admin/cinema \
@@ -277,7 +281,7 @@ Un solo cron `*/10 * * * *`. En cada tick, `worker/dispatch.ts` decide qué toca
 - Reintentos: espera de 20 minutos tras un error y máximo 3 intentos por periodo.
 - Como mucho un trabajo pesado por tick; si toca uno, el cinema espera al siguiente tick (el plan Free corta a 50 subrequests por invocación).
 - El refresco semanal va por tandas de 15: cada tanda queda `partial`, separadas al menos 5 minutos (en la práctica, una por tick de 10 minutos), hasta que `remaining` llega a 0 y entonces `ok`. Las llamadas del despachador a `films_job_runs` (caducar cerrojos, leer ejecuciones, cerrojo y cierre) cuentan en el mismo presupuesto que la tanda: ~41 subrequests por tick; 128 fichas salen en ~9 tandas (~1,5 h). Mientras dura, el cartel del cine espera.
-- Domingo (cartel NOS), viernes y sábado (sugerencias) se deciden por el día del periodo, no por la hora a la que corra el tick.
+- Domingo (cartelera), viernes y sábado (sugerencias) se deciden por el día del periodo, no por la hora a la que corra el tick.
 - `GET /api/admin/jobs?limit=50` (con `Authorization: Bearer INGEST_TOKEN`) devuelve las últimas ejecuciones.
 
 ## Lecturas sin tope de filas

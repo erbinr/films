@@ -1,6 +1,7 @@
 import { syncCinemaCatalog } from './cinema-catalog'
 import { readCatalogRatings, readCinemaBill, writeCinemaBill, type CinemaBillRow, type FilmsEnv } from './db'
-import { FORUM_MADEIRA, listingsFromGraphql, matchTitle, sessionsForTheater, sessionsUrl, theaterMoviesUrl, type NosListing } from './nos'
+import { parseShowtimes, showtimesUrl } from './showtimes'
+import { FORUM_MADEIRA } from './theater'
 import { isImdbId, parseImdbDatasetRatings } from './imdb'
 import { omdbLookups, parseOmdbBody, type OmdbLookup, type OmdbScores } from './omdb'
 import { RT_PAGE_HEADERS, WIKIDATA_UA, parseRtTomatometer, parseWikidataRtSlug } from './rt'
@@ -16,15 +17,15 @@ import {
   type BillFilm,
   type CacheEntry,
   type CinemaProgress,
-  type Phase,
   type StoredMovie,
+  type SyncIO,
   type SyncState,
 } from './cinema-sync'
 import {
   imageUrl,
   pickCountry,
   pickEnglishTrailer,
-  pickSearchHit,
+  pickBillHit,
   releaseYear,
   translationTitle,
   type TmdbSearchMovie,
@@ -33,7 +34,7 @@ import {
   TMDB_API,
 } from './tmdb'
 
-type CinemaEnv = FilmsEnv & { TMDB_READ_TOKEN: string; OMDB_API_KEY?: string }
+type CinemaEnv = FilmsEnv & { TMDB_READ_TOKEN: string; OMDB_API_KEY?: string; SERPAPI_KEY?: string }
 
 export type CinemaPublic = CinemaProgress & {
   theater: {
@@ -59,15 +60,16 @@ export async function readCinemaPublic(env: FilmsEnv): Promise<CinemaPublic> {
   }
 }
 
-export function advanceCinema(env: CinemaEnv): Promise<CinemaProgress> {
+/** `list`: puede pedir los horarios del día. Las visitas a la web no, para que el tráfico no gaste el cupo de SerpApi. */
+export function advanceCinema(env: CinemaEnv, { list }: { list: boolean }): Promise<CinemaProgress> {
   if (inflight) return inflight
-  inflight = runAdvance(env).finally(() => {
+  inflight = runAdvance(env, list).finally(() => {
     inflight = null
   })
   return inflight
 }
 
-async function runAdvance(env: CinemaEnv): Promise<CinemaProgress> {
+async function runAdvance(env: CinemaEnv, list: boolean): Promise<CinemaProgress> {
   const budget = new Budget()
   if (!budget.charge()) return progressOf(emptySync(), 0)
   const state = await loadState(env)
@@ -75,7 +77,7 @@ async function runAdvance(env: CinemaEnv): Promise<CinemaProgress> {
   const imdbDataset = await loadImdbDataset(state, budget, canFetchRemote)
   const billIds = state.films.map((film) => film.movie?.tmdb_id).filter((id): id is number => typeof id === 'number')
   const catalogRows = catalogLookup(env, budget, billIds)
-  const next = await advanceSync(state, ioFor(env, budget, imdbDataset, catalogRows), budget, new Date(), canFetchRemote)
+  const next = await advanceSync(state, ioFor(env, budget, imdbDataset, catalogRows, list), budget, new Date(), canFetchRemote)
   const progress = progressOf(next, budget.used)
   console.log(JSON.stringify({ message: 'cinema batch', ...progress }))
   return progress
@@ -105,23 +107,12 @@ async function loadImdbDataset(state: SyncState, budget: Budget, canFetchRemote:
   return scores
 }
 
-function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>, catalogRows: CatalogLookup) {
+function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>, catalogRows: CatalogLookup, list: boolean): SyncIO {
+  const key = list ? env.SERPAPI_KEY : undefined
   return {
-    async list() {
-      const payload = await nosOnce(theaterMoviesUrl(FORUM_MADEIRA.theaterId), budget)
-      return listingsFromGraphql(payload)
-    },
-    async sessions(listing: NosListing) {
-      try {
-        const payload = await nosOnce(sessionsUrl(listing.aggregateId), budget)
-        return sessionsForTheater(payload, FORUM_MADEIRA.theaterId)
-      } catch (error) {
-        if (statusOf(error) === 404) return []
-        throw error
-      }
-    },
-    async enrich(listing: NosListing) {
-      return enrichListing(env.TMDB_READ_TOKEN, listing, budget)
+    list: key ? () => fetchShowtimes(key, budget) : undefined,
+    async enrich(film: BillFilm) {
+      return enrichFilm(env.TMDB_READ_TOKEN, film, budget)
     },
     ratings: ratingsFor(env, budget, imdbDataset, catalogRows),
     synopsis: synopsisFor(env, budget, catalogRows),
@@ -137,10 +128,9 @@ function ioFor(env: CinemaEnv, budget: Budget, imdbDataset: Map<string, number>,
   }
 }
 
-async function enrichListing(token: string, listing: NosListing, budget: Budget): Promise<StoredMovie | null> {
-  const title = matchTitle(listing)
-  let tmdbId = await searchMovie(token, title, listing.year, budget)
-  if (tmdbId == null && listing.year != null) tmdbId = await searchMovie(token, title, null, budget)
+async function enrichFilm(token: string, film: BillFilm, budget: Budget): Promise<StoredMovie | null> {
+  const title = film.nos_original_title || film.nos_title
+  const tmdbId = await searchMovie(token, title, budget)
   if (tmdbId == null) return null
   const details = (await tmdbOnce(
     token,
@@ -186,11 +176,11 @@ async function enrichListing(token: string, listing: NosListing, budget: Budget)
   }
 }
 
-async function searchMovie(token: string, title: string, year: number | null, budget: Budget): Promise<number | null> {
-  const params = new URLSearchParams({ query: title, include_adult: 'false', language: 'es-ES' })
-  if (year != null) params.set('year', String(year))
+// Google da el título portugués, así que se busca en ese idioma. TMDB también encuentra por el original.
+async function searchMovie(token: string, title: string, budget: Budget): Promise<number | null> {
+  const params = new URLSearchParams({ query: title, include_adult: 'false', language: 'pt-PT', region: 'PT' })
   const payload = (await tmdbOnce(token, `/search/movie?${params.toString()}`, budget)) as { results?: TmdbSearchMovie[] } | null
-  return pickSearchHit(payload?.results ?? [], title, year ?? undefined)?.id ?? null
+  return pickBillHit(payload?.results ?? [], title, lisbonToday())?.id ?? null
 }
 
 type Details = {
@@ -408,13 +398,12 @@ async function loadState(env: FilmsEnv): Promise<SyncState> {
 }
 
 function parseState(row: CinemaBillRow): SyncState {
-  const phase: Phase = row.phase === 'sessions' || row.phase === 'enrich' ? row.phase : 'ready'
   return {
-    phase,
+    phase: row.phase === 'enrich' ? 'enrich' : 'ready',
     fetched_at: row.fetched_at,
-    queue: parseQueue(row.queue),
     films: parseFilms(row.films),
-    seen: Array.isArray(row.seen) ? row.seen.filter((item): item is string => typeof item === 'string') : [],
+    // Hasta la 0.24 `seen` guardaba ids de NOS: solo valen las fechas.
+    attempts: Array.isArray(row.seen) ? row.seen.filter((item) => typeof item === 'string' && isTimestamp(item)) : [],
     cache: parseCache(row.tmdb_cache),
     catalog_synced_for: typeof row.catalog_synced_for === 'string' ? row.catalog_synced_for : null,
   }
@@ -428,8 +417,8 @@ function serialize(state: SyncState): CinemaBillRow {
     city: FORUM_MADEIRA.city,
     source_url: FORUM_MADEIRA.sourceUrl,
     films: state.films,
-    queue: state.queue,
-    seen: state.seen,
+    queue: [],
+    seen: state.attempts,
     tmdb_cache: state.cache,
     phase: state.phase,
     fetched_at: state.fetched_at,
@@ -440,8 +429,12 @@ function serialize(state: SyncState): CinemaBillRow {
 function toPublic(state: SyncState, subrequests: number): CinemaPublic {
   const progress = progressOf(state, subrequests)
   const today = lisbonToday()
+  // Sin sala ni formato: Google no los da y los de la última copia de NOS solo quedarían en algunas funciones.
   const films = state.films
-    .map((film) => ({ ...film, sessions: film.sessions.filter((session) => session.date >= today) }))
+    .map((film) => ({
+      ...film,
+      sessions: film.sessions.filter((session) => session.date >= today).map((session) => ({ ...session, format: null, room: null })),
+    }))
     .filter((film) => film.sessions.length > 0)
   return {
     ...progress,
@@ -458,27 +451,8 @@ function toPublic(state: SyncState, subrequests: number): CinemaPublic {
   }
 }
 
-function parseQueue(value: unknown): NosListing[] {
-  if (!Array.isArray(value)) return []
-  return value.flatMap((item) => {
-    if (!item || typeof item !== 'object') return []
-    const row = item as Partial<NosListing>
-    if (typeof row.nosId !== 'string' || typeof row.aggregateId !== 'string' || typeof row.title !== 'string') return []
-    if (typeof row.detailPath !== 'string') return []
-    return [
-      {
-        nosId: row.nosId,
-        aggregateId: row.aggregateId,
-        title: row.title,
-        originalTitle: typeof row.originalTitle === 'string' ? row.originalTitle : null,
-        detailPath: row.detailPath,
-        posterUrl: typeof row.posterUrl === 'string' ? row.posterUrl : null,
-        genre: typeof row.genre === 'string' ? row.genre : null,
-        year: typeof row.year === 'number' ? row.year : null,
-        synopsis: typeof row.synopsis === 'string' ? row.synopsis : null,
-      },
-    ]
-  })
+function isTimestamp(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value))
 }
 
 function parseFilms(value: unknown): BillFilm[] {
@@ -529,21 +503,12 @@ function parseCache(value: unknown): Record<string, CacheEntry> {
   return cache
 }
 
-async function nosOnce(url: string, budget: Budget): Promise<unknown> {
+async function fetchShowtimes(apiKey: string, budget: Budget): Promise<ReturnType<typeof parseShowtimes>> {
   if (!budget.charge()) throw new Error('presupuesto')
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'Films/0.6.3 (+https://films.erbinr.com)',
-    },
-  })
-  const text = await response.text()
-  if (!response.ok) {
-    const error = new Error(`NOS ${response.status} en ${pathOf(url)}: ${text.slice(0, 160)}`) as Error & { status: number }
-    error.status = response.status
-    throw error
-  }
-  return JSON.parse(text) as unknown
+  // La clave va en la URL: no se registra la dirección ni se copia en los errores.
+  const response = await fetch(showtimesUrl(apiKey), { headers: { Accept: 'application/json' } })
+  if (!response.ok) throw new Error(`SerpApi respondió ${response.status}`)
+  return parseShowtimes(await response.json(), lisbonToday())
 }
 
 async function tmdbOnce(token: string, path: string, budget: Budget): Promise<unknown> {
@@ -556,17 +521,6 @@ async function tmdbOnce(token: string, path: string, budget: Budget): Promise<un
   return response.json()
 }
 
-function statusOf(error: unknown): number {
-  return error && typeof error === 'object' && 'status' in error && typeof error.status === 'number' ? error.status : 0
-}
-
-function pathOf(url: string): string {
-  try {
-    return new URL(url).pathname
-  } catch {
-    return url
-  }
-}
 
 function normalizeMovie(movie: StoredMovie): StoredMovie {
   const source = movie.ratings_source

@@ -170,6 +170,20 @@ export function pickSearchHit(
   return best.item
 }
 
+/**
+ * La película del cartel entre los resultados de TMDB. Con el mismo título, la más reciente que ya se haya estrenado
+ * o esté a punto («Viana» de 2026 antes que la de 2016). Sin título igual, manda el parecido, a favor de este año.
+ */
+export function pickBillHit(results: TmdbSearchMovie[], title: string, today: string): TmdbSearchMovie | null {
+  const wanted = normalizeTitle(title)
+  const soon = new Date(Date.parse(today) + 60 * 86_400_000).toISOString().slice(0, 10)
+  const exact = results
+    .filter((item) => [item.title, item.original_title].some((name) => name && normalizeTitle(name) === wanted))
+    .filter((item) => item.release_date && item.release_date <= soon)
+    .sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))
+  return exact[0] ?? pickSearchHit(results, title, Number(today.slice(0, 4)))
+}
+
 export function pickEnglishTrailer(videos: TmdbVideo[]): string | null {
   const trailers = videos.filter(
     (video) =>
