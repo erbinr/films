@@ -14,9 +14,14 @@ private func offer(_ provider: String = "netflix", _ type: OfferType = .subscrip
         #expect(movie.secondaryTitles == [TitleLine(label: "ES", text: "Dune: Parte dos"), TitleLine(label: "PT", text: "Duna: Parte Dois")])
     }
 
-    @Test func otroIdiomaMuestraESyEN() {
+    @Test func sinLetrasLatinasArribaVaElTituloLegible() {
         let movie = Movie(id: "1", title: "기생충", originalTitle: "기생충", originalLanguage: "ko", titleES: "Parásitos", titlePT: "Parasita", titleEN: "Parasite")
-        #expect(movie.secondaryTitles.map(\.label) == ["ES", "EN"])
+        #expect(movie.primaryTitle == "Parásitos")
+        #expect(movie.secondaryTitles == [TitleLine(label: "KO", text: "기생충"), TitleLine(label: "EN", text: "Parasite")])
+        let rrr = Movie(id: "2", title: "రౌద్రం రణం రుధిరం", originalLanguage: "te", titleES: "RRR", titleEN: "RRR")
+        #expect(rrr.primaryTitle == "RRR" && rrr.secondaryTitles == [TitleLine(label: "TE", text: "రౌద్రం రణం రుధిరం")])
+        #expect(Movie(id: "3", title: "రౌద్రం", originalLanguage: "te").primaryTitle == "రౌద్రం")
+        #expect(Movie(id: "4", title: "1917", originalLanguage: "ja", titleES: "Otro").primaryTitle == "1917")
     }
 
     @Test func noRepiteTitulos() {

@@ -24,7 +24,8 @@ describe('watchMode', () => {
   const row = (type: Availability['type']) => offer(type, type, null)
   it('Ver si hay suscripción, Comprar si solo alquiler o compra', () => {
     expect(watchMode([])).toBe(null)
-    expect(watchMode([row('rent'), row('buy')])).toBe('comprar')
+    expect(watchMode([row('buy'), row('rent')])).toBe('alquilar')
+    expect(watchMode([row('buy')])).toBe('comprar')
     expect(watchMode([row('buy'), row('subscription')])).toBe('ver')
   })
 })

@@ -30,7 +30,7 @@ describe('displayTitles', () => {
     expect(titles.secondary.map((line) => line.label)).toEqual(['PT', 'EN'])
   })
 
-  it('con otro idioma de origen muestra ES y EN', () => {
+  it('si el original no usa letras latinas, arriba va el título en español', () => {
     const titles = displayTitles({
       title: '기생충',
       original_title: '기생충',
@@ -39,11 +39,18 @@ describe('displayTitles', () => {
       title_pt: 'Parasita',
       title_en: 'Parasite',
     })
-    expect(titles.primary).toBe('기생충')
+    expect(titles.primary).toBe('Parásitos')
     expect(titles.secondary).toEqual([
-      { label: 'ES', text: 'Parásitos' },
+      { label: 'KO', text: '기생충' },
       { label: 'EN', text: 'Parasite' },
     ])
+  })
+
+  it('RRR se lee, y sin traducción legible se queda el original', () => {
+    const rrr = { title: 'రౌద్రం రణం రుధిరం', original_title: 'రౌద్రం రణం రుధిరం', original_language: 'te', title_es: 'RRR', title_pt: null, title_en: 'RRR' }
+    expect(displayTitles(rrr)).toEqual({ primary: 'RRR', secondary: [{ label: 'TE', text: rrr.title }] })
+    expect(displayTitles({ ...rrr, title_es: null, title_en: null }).primary).toBe(rrr.title)
+    expect(displayTitles({ ...rrr, title: '1917', original_title: '1917' }).primary).toBe('1917')
   })
 
   it('no repite un título secundario igual a otro', () => {

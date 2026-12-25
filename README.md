@@ -40,7 +40,7 @@ En el SQL editor del proyecto, en este orden:
 
 El seed solo inserta identidad (tmdb id, imdb id, título en inglés, año) y las notas IMDb/RT que no salen de TMDB, más un texto corto de sugerencia para el día en que lo ejecutes. Deja `updated_at` en 2000-01-01 a propósito, para que el primer refresh del Worker rellene póster, sinopsis, tráiler y dónde verlas. No inventa disponibilidad.
 
-`0003_film_titles.sql` añade `original_language`, `title_es` y `title_en` (`title_pt` ya estaba). Después de desplegar, un `POST /api/admin/refresh` rellena esas columnas en las películas que aún no tienen `original_language`, aunque se hayan tocado hace poco. El título grande es el original; debajo van las otras dos lenguas entre ES, PT y EN.
+`0003_film_titles.sql` añade `original_language`, `title_es` y `title_en` (`title_pt` ya estaba). Después de desplegar, un `POST /api/admin/refresh` rellena esas columnas en las películas que aún no tienen `original_language`, aunque se hayan tocado hace poco. El título grande es el original (si no usa letras latinas, el español, con el original debajo); debajo van las otras dos lenguas entre ES, PT y EN.
 
 La vía normal de cargar películas es `POST /api/admin/ingest`, no el seed.
 

@@ -1,7 +1,6 @@
-export type TitleLabel = 'ES' | 'PT' | 'EN'
-
 export type TitleLine = {
-  label: TitleLabel
+  /** Idioma del título: ES, PT, EN o el del original si no se escribe con letras latinas. */
+  label: string
   text: string
 }
 
@@ -19,14 +18,17 @@ type TitleSource = {
   title_en: string | null
 }
 
+/** El título grande es el original. Si no usa letras latinas (RRR, Parásitos), va el que se puede leer y el original pasa debajo. */
 export function displayTitles(movie: TitleSource): MovieTitles {
-  const primary = (movie.original_title?.trim() || movie.title).trim()
+  const original = (movie.original_title?.trim() || movie.title).trim()
   const language = (movie.original_language ?? '').toLowerCase()
+  const readable = isLatin(original) ? null : [movie.title_es, movie.title_en, movie.title_pt].map((text) => text?.trim()).find((text) => text && isLatin(text))
+  const primary = readable || original
   const wanted = secondaryLanguages(language)
-  const labels: Record<(typeof wanted)[number], TitleLabel> = { es: 'ES', pt: 'PT', en: 'EN' }
+  const labels = { es: 'ES', pt: 'PT', en: 'EN' }
   const values = { es: movie.title_es, pt: movie.title_pt, en: movie.title_en }
   const seen = new Set<string>([fold(primary)])
-  const secondary: TitleLine[] = []
+  const secondary: TitleLine[] = readable ? [{ label: language.toUpperCase(), text: original }] : []
   for (const key of wanted) {
     const text = values[key]?.trim()
     if (!text) continue
@@ -36,6 +38,11 @@ export function displayTitles(movie: TitleSource): MovieTitles {
     secondary.push({ label: labels[key], text })
   }
   return { primary, secondary }
+}
+
+/** Falso solo si hay letras y ninguna es latina: «1917» o «PERFECT DAYS» valen. */
+function isLatin(text: string): boolean {
+  return /\p{Script=Latin}/u.test(text) || !/\p{L}/u.test(text)
 }
 
 function secondaryLanguages(language: string): Array<'es' | 'pt' | 'en'> {

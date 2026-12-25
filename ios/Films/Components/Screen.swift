@@ -18,6 +18,20 @@ struct ScreenLight: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .background(Color.sala)
             .ignoresSafeArea()
+            .overlay { StatusShade() }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Sombra detrás de la hora y la batería, para que se lean aunque la imagen sea clara.
+struct StatusShade: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: .sala.opacity(0.8), location: 0), .init(color: .sala.opacity(0.55), location: 0.55), .init(color: .clear, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: 105)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
