@@ -43,3 +43,6 @@ dist-ssr
 ios/build
 ios/FilmsCore/.build
 xcuserdata
+
+# Claves privadas de Apple (avisos)
+*.p8
