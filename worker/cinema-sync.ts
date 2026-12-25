@@ -304,7 +304,7 @@ export function applyShowtimes(state: SyncState, showings: Showing[], now: Date)
   const days = showings.flatMap((showing) => showing.sessions.map((session) => session.date)).sort()
   const [firstDay = today, lastDay = today] = [days[0], days.at(-1)]
   const uncovered = (film: BillFilm) =>
-    film.sessions.filter(({ date }) => date > lastDay || (date >= today && date < firstDay))
+    film.sessions.filter(({ date }) => date > lastDay || (date === today && date < firstDay))
   const previous = [...state.films]
   const films = showings.map((showing): BillFilm => {
     const known = takeBest(previous, showing.title, filmTitles)
