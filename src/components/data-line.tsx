@@ -37,7 +37,7 @@ export function ScoresLine({ movie, className, short = false }: { movie: DataMov
   )
 }
 
-// «Ver» si está en alguna suscripción del país; «Comprar» si solo se alquila o compra.
+// «Ver» si está en alguna suscripción del país; «Alquilar» o «Comprar» si se paga aparte.
 export function WatchTag({
   movie,
   withProvider = false,
@@ -66,7 +66,7 @@ export function WatchTag({
         mode === 'ver' ? 'bg-[var(--accent)] text-[var(--primary-foreground)]' : 'border border-[var(--acomodador)] text-[var(--cream)]',
       )}
     >
-      {mode === 'ver' ? 'Ver' : 'Comprar'}
+      {{ ver: 'Ver', alquilar: 'Alquilar', comprar: 'Comprar' }[mode]}
       {name && <span className="font-normal opacity-80">{name}</span>}
     </span>
   )

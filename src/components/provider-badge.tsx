@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { cn } from 'cn'
 import { formatEuro } from '@/lib/format'
 import { nativeWatchUrl } from '@/lib/deep-links'
-import { TYPE_LABEL, orderOffers, providerLabel } from '@/lib/providers'
+import { TYPE_ACTION, TYPE_LABEL, orderOffers, providerLabel } from '@/lib/providers'
 import { usePrefs } from '@/prefs/prefs-context'
 import { primaryTitle } from '@/components/movie-titles'
 import type { Availability, MovieDetails } from '@/lib/types'
@@ -47,7 +47,7 @@ export function ProviderBadges({
             rel="noreferrer noopener"
             className={tagClass(row)}
           >
-            <span>{row.type === 'subscription' ? 'Ver' : 'Comprar'}</span>
+            <span>{TYPE_ACTION[row.type] ?? 'Ver'}</span>
             <span className="font-normal opacity-80">
               {label}
               {row.type !== 'subscription' ? ` · ${priceOrType(row)}` : ''}
@@ -58,7 +58,7 @@ export function ProviderBadges({
             key={row.id}
             className={tagClass(row)}
           >
-            <span>{row.type === 'subscription' ? 'Ver' : 'Comprar'}</span>
+            <span>{TYPE_ACTION[row.type] ?? 'Ver'}</span>
             <span className="font-normal opacity-80">
               {label}
               {row.type !== 'subscription' ? ` · ${priceOrType(row)}` : ''}
@@ -79,7 +79,7 @@ export function ProviderBadges({
   )
 }
 
-// Lenguaje Sala: «Ver» en ámbar si está en una suscripción; «Comprar» con borde si solo se alquila o compra.
+// Lenguaje Sala: «Ver» en ámbar si está en una suscripción; «Alquilar» o «Comprar» con borde si se paga aparte.
 function tagClass(row: Availability): string {
   return cn(
     'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-semibold',

@@ -57,6 +57,7 @@ struct MovieView: View {
             }
         }
         .ignoresSafeArea(edges: .top)
+        .overlay { StatusShade() }
         // La luz del cartel se derrama sobre el resto de la ficha.
         .background { ScreenLight(url: movie.posterURL, strength: 0.4) }
         .navigationTitle(movie.primaryTitle)
@@ -250,7 +251,7 @@ private struct OfferList: View {
                 Text(offer.priceEUR.map { "\(offer.type.label), \(Format.euro($0))" } ?? offer.type.label).font(.sans(13)).foregroundStyle(.acomodador)
             }
             Spacer(minLength: 0)
-            Text(included ? "Ver" : "Comprar")
+            Text(offer.type.action)
                 .font(.sans(13, .semibold))
                 .foregroundStyle(included ? .tinta : .pantalla)
                 .padding(.horizontal, 9)

@@ -116,7 +116,7 @@ struct SorteoView: View {
                         .accessibilityValue(options.runtimeLabel)
                 }
                 VStack(alignment: .leading, spacing: 7) {
-                    Toggle("Incluir las de comprar", isOn: $options.includeBuy).font(.sans(17)).foregroundStyle(.pantalla).tint(accent)
+                    Toggle("Incluir alquiler y compra", isOn: $options.includeBuy).font(.sans(17)).foregroundStyle(.pantalla).tint(accent)
                     Text("Siempre fuera: lo que ya vieron, lo oculto y el terror.").font(.sans(13)).foregroundStyle(.acomodador)
                 }
             }
