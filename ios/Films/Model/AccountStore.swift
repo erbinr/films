@@ -1,7 +1,9 @@
+import Accessibility
 import CryptoKit
 import FilmsCore
 import Foundation
 import Observation
+import UIKit
 
 /// Aviso breve al pie de la pantalla, con «Deshacer» cuando se puede.
 struct Toast: Identifiable {
@@ -233,7 +235,9 @@ final class AccountStore {
         let first = current?.status == .watched ? current?.watchedAt : nil
         let watchedAt = first ?? log.map { Diary.watchedAt($0.watchedOn, today: today) } ?? current?.watchedAt ?? Format.timestamp()
         let saving = save(movieId, DesiredStatus(status: .watched, rating: score, watchedAt: watchedAt))
-        toast = Toast(text: "Nota \(Format.rating(score)) de 10")
+        // La nota ya se ve donde se puso: basta un toque y decirlo en VoiceOver.
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        AccessibilityNotification.Announcement("Nota \(Format.rating(score)) de 10").post()
         Task {
             guard await saving.value else { return }
             if let log { await send(log) }

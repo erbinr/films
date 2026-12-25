@@ -56,7 +56,7 @@ struct ScoresLine: View {
     }
 }
 
-/// «Ver» si está en una suscripción del país; «Comprar» si solo se alquila o compra; «En cines» si aún no tiene plataforma.
+/// «Ver» si está en una suscripción del país; «Alquilar» o «Comprar» si se paga aparte; «En cines» si aún no tiene plataforma.
 struct WatchTag: View {
     let movie: Movie
     var withProvider = false
@@ -70,7 +70,7 @@ struct WatchTag: View {
         if let best = movie.offers(in: settings.country).first {
             let included = best.type == .subscription
             HStack(spacing: 5) {
-                Text(included ? "Ver" : "Comprar").font(.sans(11, .semibold))
+                Text(best.type.action).font(.sans(11, .semibold))
                 if withProvider {
                     Text(providerLabel(best.provider, names: catalog.providerNames)).font(.sans(11)).opacity(0.8)
                 }

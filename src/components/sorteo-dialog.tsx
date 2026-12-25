@@ -340,8 +340,8 @@ function Form({
         className="mt-1 h-11 w-full cursor-pointer accent-[var(--accent)]"
       />
       <div className="mt-2 flex min-h-12 items-center justify-between gap-3 border-t border-[var(--butaca)] pt-2 text-sm">
-        <span>Incluir las de comprar</span>
-        <Switch checked={options.includeBuy} onChange={(value) => update({ includeBuy: value })} label="Incluir las de comprar" />
+        <span>Incluir alquiler y compra</span>
+        <Switch checked={options.includeBuy} onChange={(value) => update({ includeBuy: value })} label="Incluir alquiler y compra" />
       </div>
       <p className="mt-2 text-xs text-muted-foreground">Siempre fuera: lo que ya vieron, lo oculto y el terror.</p>
       <div className="mt-auto pt-6">

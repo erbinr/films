@@ -23,7 +23,7 @@ import { nativeWatchUrl } from '@/lib/deep-links'
 import { formatEuro, formatRating } from '@/lib/format'
 import { partnerStatusNote } from '@/lib/household'
 import { mixtapeFor } from '@/lib/mixtape'
-import { TYPE_LABEL, orderOffers, providerLabel } from '@/lib/providers'
+import { TYPE_ACTION, TYPE_LABEL, orderOffers, providerLabel } from '@/lib/providers'
 import type { Availability } from '@/lib/types'
 import { cn } from 'cn'
 
@@ -184,7 +184,7 @@ function Offers({ offers, countryName, title }: { offers: Availability[]; countr
                       ver ? 'bg-[var(--accent)] text-[var(--primary-foreground)]' : 'border border-[var(--acomodador)] text-[var(--cream)]',
                     )}
                   >
-                    {ver ? 'Ver' : 'Comprar'}
+                    {TYPE_ACTION[offer.type] ?? 'Ver'}
                   </span>
                 </a>
               </li>

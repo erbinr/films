@@ -21,6 +21,15 @@ extension OfferType {
         }
     }
 
+    /// Lo que se hace con la oferta.
+    public var action: String {
+        switch self {
+        case .subscription: "Ver"
+        case .rent: "Alquilar"
+        case .buy: "Comprar"
+        }
+    }
+
     var rank: Int {
         switch self {
         case .subscription: 0

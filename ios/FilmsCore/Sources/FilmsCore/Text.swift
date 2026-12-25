@@ -21,9 +21,13 @@ public struct TitleLine: Hashable, Sendable {
 }
 
 extension Movie {
-    /// El título grande es el original.
-    public var primaryTitle: String {
-        (originalTitle?.trimmed.nonEmpty ?? title).trimmed
+    /// El título grande es el original. Si no usa letras latinas (RRR, Parásitos), va el que se puede leer y el original pasa debajo.
+    public var primaryTitle: String { readableTitle ?? writtenTitle }
+
+    private var writtenTitle: String { (originalTitle?.trimmed.nonEmpty ?? title).trimmed }
+
+    private var readableTitle: String? {
+        isLatin(writtenTitle) ? nil : [titleES, titleEN, titlePT].lazy.compactMap { $0?.trimmed.nonEmpty }.first(where: isLatin)
     }
 
     /// Debajo, las otras dos lenguas entre ES, PT y EN, sin repetir.
@@ -39,11 +43,18 @@ extension Movie {
             text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
         }
         var seen: Set<String> = [key(primaryTitle)]
-        return wanted.compactMap { label, value in
+        let written = readableTitle == nil ? [] : [TitleLine(label: (originalLanguage ?? "").uppercased(), text: writtenTitle)]
+        return written + wanted.compactMap { label, value in
             guard let text = value?.trimmed.nonEmpty, seen.insert(key(text)).inserted else { return nil }
             return TitleLine(label: label, text: text)
         }
     }
+}
+
+/// Falso solo si hay letras y ninguna es latina: «1917» o «PERFECT DAYS» valen.
+private func isLatin(_ text: String) -> Bool {
+    let letters = text.unicodeScalars.filter(\.properties.isAlphabetic)
+    return letters.isEmpty || letters.contains { $0.value < 0x250 || (0x1E00...0x1EFF).contains($0.value) }
 }
 
 // MARK: Cifras y fechas

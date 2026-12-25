@@ -13,12 +13,20 @@ export const TYPE_LABEL: Record<string, string> = {
   buy: 'Compra',
 }
 
-export type WatchMode = 'ver' | 'comprar'
+/** Lo que se hace con cada oferta. */
+export const TYPE_ACTION: Record<string, string> = {
+  subscription: 'Ver',
+  rent: 'Alquilar',
+  buy: 'Comprar',
+}
 
-/** «Ver» si está incluida en alguna suscripción; «Comprar» si solo se puede alquilar o comprar. */
+export type WatchMode = 'ver' | 'alquilar' | 'comprar'
+
+/** «Ver» si está incluida en alguna suscripción; si no, «Alquilar»; y «Comprar» si solo se vende. */
 export function watchMode(rows: Availability[]): WatchMode | null {
   if (rows.length === 0) return null
-  return rows.some((row) => row.type === 'subscription') ? 'ver' : 'comprar'
+  if (rows.some((row) => row.type === 'subscription')) return 'ver'
+  return rows.some((row) => row.type === 'rent') ? 'alquilar' : 'comprar'
 }
 
 export function providerLabel(slug: string, name?: string | null): string {
