@@ -73,22 +73,33 @@ private nonisolated struct LogoEyes: Shape {
 /// Gorro de Navidad sobre el rollo izquierdo, todo diciembre.
 private struct Hat: View {
     var body: some View {
-        Canvas { context, size in
-            context.scaleBy(x: size.width / 100, y: size.width / 100)
-            context.translateBy(x: 34, y: 14)
-            context.rotate(by: .degrees(-18))
-            context.translateBy(x: -34, y: -14)
-            var cone = Path()
-            cone.move(to: CGPoint(x: 18, y: 14))
-            cone.addCurve(to: CGPoint(x: 56, y: -2), control1: CGPoint(x: 24, y: -4), control2: CGPoint(x: 44, y: -10))
-            cone.addLine(to: CGPoint(x: 50, y: 6))
-            cone.addCurve(to: CGPoint(x: 30, y: 14), control1: CGPoint(x: 44, y: 0), control2: CGPoint(x: 34, y: 2))
-            cone.closeSubpath()
-            let white = GraphicsContext.Shading.color(Color(hex: 0xF4EFE6))
-            context.fill(cone, with: .color(Color(hex: 0xC4473C)))
-            context.fill(Path(ellipseIn: CGRect(x: 52, y: -7, width: 10, height: 10)), with: white)
-            context.fill(Path(roundedRect: CGRect(x: 14, y: 10, width: 38, height: 9), cornerRadius: 4.5), with: white)
+        // El pompón sube por encima del logo: el lienzo gana 14 unidades arriba, como el SVG de la web, para no cortarlo.
+        GeometryReader { space in
+            let width = space.size.width
+            Canvas { context, _ in
+                draw(&context, scale: width / 100)
+            }
+            .frame(width: width, height: width * 1.14)
+            .offset(y: -width * 0.14)
         }
+    }
+
+    private func draw(_ context: inout GraphicsContext, scale: Double) {
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: 0, y: 14)
+        context.translateBy(x: 34, y: 14)
+        context.rotate(by: .degrees(-18))
+        context.translateBy(x: -34, y: -14)
+        var cone = Path()
+        cone.move(to: CGPoint(x: 18, y: 14))
+        cone.addCurve(to: CGPoint(x: 56, y: -2), control1: CGPoint(x: 24, y: -4), control2: CGPoint(x: 44, y: -10))
+        cone.addLine(to: CGPoint(x: 50, y: 6))
+        cone.addCurve(to: CGPoint(x: 30, y: 14), control1: CGPoint(x: 44, y: 0), control2: CGPoint(x: 34, y: 2))
+        cone.closeSubpath()
+        let white = GraphicsContext.Shading.color(Color(hex: 0xF4EFE6))
+        context.fill(cone, with: .color(Color(hex: 0xC4473C)))
+        context.fill(Path(ellipseIn: CGRect(x: 52, y: -7, width: 10, height: 10)), with: white)
+        context.fill(Path(roundedRect: CGRect(x: 14, y: 10, width: 38, height: 9), cornerRadius: 4.5), with: white)
     }
 }
 

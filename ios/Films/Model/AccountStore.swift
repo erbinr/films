@@ -17,6 +17,8 @@ struct Toast: Identifiable {
 @Observable
 final class AccountStore {
     private(set) var user: SessionUser?
+    /// Ya se sabe si hay sesión guardada.
+    private(set) var ready = false
     private(set) var library = Library() { didSet { index = Dictionary(library.statuses.map { ($0.movieId, $0) }, uniquingKeysWith: { first, _ in first }) } }
     private(set) var household: Household?
     private(set) var notify = NotifyPrefs()
@@ -67,13 +69,15 @@ final class AccountStore {
         #if DEBUG
         if Self.demo {
             while catalog.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
-            await enter(DemoAccount.user, service: DemoAccount(movies: catalog.browseMovies))
+            // Las de hoy quedan sin marcar para que Hoy tenga qué enseñar.
+            let today = Set(catalog.picks(statuses: []).map(\.id))
+            await enter(DemoAccount.user, service: DemoAccount(movies: catalog.browseMovies.filter { !today.contains($0.id) }))
             return
         }
         #endif
         let auth = Auth(session: Keychain.load(), save: Keychain.save)
         self.auth = auth
-        if let session = await auth.session { await enter(session.user, service: AccountAPI(userId: session.user.id, auth: auth)) }
+        if let session = await auth.session { await enter(session.user, service: AccountAPI(userId: session.user.id, auth: auth)) } else { ready = true }
     }
 
     /// `browser` abre la página de Google y devuelve la URL con la que vuelve a la app.
@@ -105,6 +109,7 @@ final class AccountStore {
 
     private func enter(_ user: SessionUser, service: any AccountService) async {
         self.user = user
+        ready = true
         self.service = service
         synced = nil
         outbox = files.outbox.read() ?? Outbox()

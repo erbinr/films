@@ -38,7 +38,9 @@ struct SignInButton: View {
                 if entered { done() }
             }
         } label: {
-            if account.signingIn { ProgressView().tint(.tinta) } else { Text("Iniciar sesión con Google") }
+            if account.signingIn { ProgressView().tint(.tinta) } else {
+                Text("Iniciar sesión con Google").multilineTextAlignment(.center).padding(.horizontal, 13).padding(.vertical, 8)
+            }
         }
         .buttonStyle(PrimaryButtonStyle())
         .disabled(account.signingIn)

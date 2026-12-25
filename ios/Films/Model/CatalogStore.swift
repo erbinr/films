@@ -26,8 +26,8 @@ final class CatalogStore {
 
     var isEmpty: Bool { movies.isEmpty }
 
-    var picks: [Pick] {
-        todayPicks(suggestions, movies: movies, today: Format.today(), country: settings.country, prefs: settings.prefs)
+    func picks(statuses: [UserStatus]) -> [Pick] {
+        todayPicks(suggestions, movies: movies, statuses: statuses, today: Format.today(), country: settings.country, prefs: settings.prefs)
     }
 
     /// Se pueden ver en casa en el país elegido.

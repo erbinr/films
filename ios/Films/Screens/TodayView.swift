@@ -4,6 +4,7 @@ import SwiftUI
 /// Hoy: en casa, las sugerencias del día; en el cine, la cartelera. Se elige arriba y la elegida se ve debajo, con su luz.
 struct TodayView: View {
     @Environment(CatalogStore.self) private var catalog
+    @Environment(AccountStore.self) private var account
     @Environment(Settings.self) private var settings
     @Environment(Router.self) private var router
     @Environment(\.accent) private var accent
@@ -16,7 +17,7 @@ struct TodayView: View {
 
     var body: some View {
         CatalogGate {
-            let picks = catalog.picks
+            let picks = catalog.picks(statuses: account.library.statuses)
             let current = picks.first { $0.id == pick } ?? picks.first
             let films = cinema.programme?.ordered(today: Format.today(), now: Format.time()) ?? []
             let chosen = films.first { $0.id == film } ?? films.first

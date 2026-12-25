@@ -1,14 +1,18 @@
+import { useEffect } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { GoogleSignIn } from '@/components/google-sign-in'
 import { Logo } from '@/components/logo'
 import { TmdbNotice } from '@/components/tmdb-notice'
 import { Button } from '@/components/ui/button'
+import { rememberWelcome } from '@/lib/welcome'
 
 export function LoginPage() {
   const { user, ready, enterDemo, error } = useAuth()
   const [params] = useSearchParams()
   const next = params.get('next')
+  // Aquí ya se ofrece entrar o seguir sin cuenta: la bienvenida no lo repite.
+  useEffect(rememberWelcome, [])
   if (!ready) return <Splash />
   if (user && !user.demo) {
     const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/'

@@ -24,7 +24,7 @@ declare global {
 
 type Mode = 'loading' | 'ready' | 'fallback'
 
-export function GoogleSignIn() {
+export function GoogleSignIn({ label = 'Continuar con Google' }: { label?: string }) {
   const { signIn, signInWithGoogleIdToken } = useAuth()
   const measure = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
@@ -122,7 +122,7 @@ export function GoogleSignIn() {
           }}
         >
           <GoogleMark />
-          {pending ? 'Abriendo Google…' : 'Continuar con Google'}
+          {pending ? 'Abriendo Google…' : label}
         </button>
         <div
           ref={host}
