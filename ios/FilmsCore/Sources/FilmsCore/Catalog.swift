@@ -136,10 +136,12 @@ public struct Pick: Hashable, Identifiable, Sendable {
     public var id: String { movie.id }
 }
 
-public func todayPicks(_ suggestions: [Suggestion], movies: [Movie], today: String, country: String, prefs: HousePrefs) -> [Pick] {
+/// Las sugerencias de hoy, sin las que esta persona ya vio u ocultó.
+public func todayPicks(_ suggestions: [Suggestion], movies: [Movie], statuses: [UserStatus], today: String, country: String, prefs: HousePrefs) -> [Pick] {
     guard let date = suggestionDate(suggestions.map(\.date), today: today) else { return [] }
     let byId = Dictionary(movies.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    return suggestions.filter { $0.date == date }.sorted { $0.position < $1.position }.compactMap { item in
+    let out = Set(statuses.filter { $0.status != .watchlist }.map(\.movieId))
+    return suggestions.filter { $0.date == date && !out.contains($0.movieId) }.sorted { $0.position < $1.position }.compactMap { item in
         guard let movie = byId[item.movieId], movie.isAvailable(in: country), prefs.allows(movie) else { return nil }
         return Pick(movie: movie, reason: item.reason?.trimmed.nonEmpty)
     }

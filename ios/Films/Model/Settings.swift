@@ -9,6 +9,9 @@ final class Settings {
     var accent: Accent { didSet { defaults.set(accent.rawValue, forKey: "accent") } }
     var prefs: HousePrefs { didSet { defaults.set(try? JSONEncoder().encode(prefs), forKey: "prefs") } }
 
+    /// Ya se ofreció iniciar sesión en la primera apertura.
+    var welcomed: Bool { didSet { defaults.set(welcomed, forKey: "welcomed") } }
+
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -16,6 +19,7 @@ final class Settings {
         country = defaults.string(forKey: "country") ?? "PT"
         accent = defaults.string(forKey: "accent").flatMap(Accent.init) ?? .gold
         prefs = defaults.data(forKey: "prefs").flatMap { try? JSONDecoder().decode(HousePrefs.self, from: $0) } ?? HousePrefs()
+        welcomed = defaults.bool(forKey: "welcomed")
     }
 
     var countryName: String { Regions.name(country) }

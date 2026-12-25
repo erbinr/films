@@ -40,6 +40,9 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var splash = true
 
+    /// La bienvenida espera a que acabe el arranque y a saber si ya hay sesión.
+    private var offersWelcome: Bool { !splash && account.ready && account.user == nil && !settings.welcomed }
+
     var body: some View {
         @Bindable var router = router
         ZStack {
@@ -63,6 +66,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { ToastView().animation(.snappy(duration: 0.3), value: account.toast?.id) }
         .sheet(item: $router.sheet) { sheet in
             switch sheet {
+            case .welcome: WelcomeSheet()
             case .signIn: SignInSheet()
             case .rate(let request): RateSheet(request: request, status: account.status(request.movie.id))
             case .lists(let movieId): ListsSheet(movieId: movieId)
@@ -73,6 +77,8 @@ struct RootView: View {
         .sensoryFeedback(trigger: account.toast?.id) { _, id in id == nil ? nil : account.toast?.failed == true ? .error : .success }
         .task { await catalog.start() }
         .task { await account.start() }
+        .onChange(of: offersWelcome) { if offersWelcome { router.sheet = .welcome } }
+        .onChange(of: account.user?.id) { _, id in if id != nil { settings.welcomed = true } }
         .task(id: settings.country) { await catalog.prepareRegion() }
         .onChange(of: settings.country) { account.settingsChanged() }
         .onChange(of: settings.accent) { account.settingsChanged() }

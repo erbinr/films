@@ -136,9 +136,20 @@ private func offer(_ provider: String = "netflix", _ type: OfferType = .subscrip
             Suggestion(date: "2026-12-24", movieId: "b", position: 2, reason: " "), Suggestion(date: "2026-12-24", movieId: "a", position: 1, reason: "Épica"),
             Suggestion(date: "2026-12-24", movieId: "h", position: 3), Suggestion(date: "2026-12-24", movieId: "v", position: 4),
             Suggestion(date: "2026-12-23", movieId: "a", position: 1),
-        ], movies: [dune, f1, horror, away], today: "2026-12-24", country: "PT", prefs: HousePrefs())
+        ], movies: [dune, f1, horror, away], statuses: [], today: "2026-12-24", country: "PT", prefs: HousePrefs())
         #expect(picks.map(\.id) == ["a", "b"])
         #expect(picks.map(\.reason) == ["Épica", nil])
+    }
+
+    @Test func sugerenciasDeHoySinVistasNiOcultas() {
+        let ids = ["vista", "oculta", "para-ver", "nueva"]
+        let marks: [(String, WatchStatus)] = [("vista", .watched), ("oculta", .notInterested), ("para-ver", .watchlist)]
+        let picks = todayPicks(
+            ids.enumerated().map { Suggestion(date: "2026-12-24", movieId: $1, position: $0) },
+            movies: ids.map { Movie(id: $0, title: $0, availability: [offer()]) },
+            statuses: marks.map { UserStatus(id: $0.0, userId: "yo", movieId: $0.0, status: $0.1, createdAt: "2026-12-01") },
+            today: "2026-12-24", country: "PT", prefs: HousePrefs())
+        #expect(picks.map(\.id) == ["para-ver", "nueva"])
     }
 
     @Test func personas() {

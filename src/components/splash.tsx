@@ -26,7 +26,7 @@ function readCold(): boolean {
 
 // Solo al abrir la app desde cero: los rollos giran, se enciende el haz y el nombre, y se va en cuanto
 // el catálogo está listo (mínimo lo justo para la animación, máximo 1,6 s).
-export function Splash({ loading }: { loading: boolean }) {
+export function Splash({ loading, onGone }: { loading: boolean; onGone: () => void }) {
   const [show] = useState(coldStart)
   const [minDone, setMinDone] = useState(false)
   const [maxDone, setMaxDone] = useState(false)
@@ -48,6 +48,10 @@ export function Splash({ loading }: { loading: boolean }) {
     const timer = window.setTimeout(() => setGone(true), 360)
     return () => window.clearTimeout(timer)
   }, [leaving])
+
+  useEffect(() => {
+    if (gone) onGone()
+  }, [gone, onGone])
 
   if (gone) return null
   return (

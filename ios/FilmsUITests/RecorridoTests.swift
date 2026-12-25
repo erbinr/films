@@ -40,6 +40,23 @@ final class RecorridoTests: XCTestCase {
         capture("07-ficha-abajo")
     }
 
+    func testBienvenida() {
+        launch(welcomed: "NO")
+        let skip = app.buttons["continuar-sin-sesion"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 10), "La primera vez no salió la bienvenida")
+        XCTAssertTrue(app.buttons["entrar"].exists)
+        capture("00-bienvenida", after: 1)
+        skip.tap()
+        XCTAssertTrue(skip.waitForNonExistence(timeout: 5), "La bienvenida no se cerró")
+        waitForToday()
+        tab("Perfil")
+        XCTAssertTrue(app.buttons["entrar"].waitForExistence(timeout: 5), "Perfil no deja entrar después")
+
+        // Sin el argumento que la fuerza, manda lo que quedó guardado al cerrarla.
+        launch(welcomed: nil)
+        XCTAssertFalse(skip.waitForExistence(timeout: 4), "La bienvenida salió dos veces")
+    }
+
     func testBusquedaYPersona() {
         launch()
         tab("Catálogo")
@@ -188,9 +205,11 @@ final class RecorridoTests: XCTestCase {
 
     // MARK: Ayudas
 
-    private func launch(_ extra: String..., season: String = "NO") {
+    private func launch(_ extra: String..., season: String = "NO", welcomed: String? = "YES") {
         app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_PT", "-temporada", season] + extra
+        // Los demás recorridos empiezan como quien ya pasó la bienvenida.
+        if let welcomed { app.launchArguments += ["-welcomed", welcomed] }
         app.launch()
         // La pantalla de arranque tapa las pestañas mientras dura.
         XCTAssertTrue(wait(10) { !self.app.otherElements["Abriendo Films"].exists && self.app.tabBars.firstMatch.isHittable }, "El arranque no terminó")

@@ -13,6 +13,7 @@ nonisolated enum Route: Hashable {
 
 /// Hojas que se abren desde cualquier pantalla.
 nonisolated enum AppSheet: Identifiable, Hashable {
+    case welcome
     case signIn
     case rate(RateRequest)
     case lists(movieId: String)

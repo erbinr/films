@@ -258,6 +258,12 @@ Migración `20261213120000_films_0019_cinema_first_seen.sql` (la aplica Supabase
 
 La migración rellena la columna (sin tocar `updated_at`) y la mantiene con triggers: `films_movies_cinema_seen_on_insert` (BEFORE INSERT en `films_movies`, si el `tmdb_id` está en el cartel o en la caché TMDB de `films_cinema_bill`), `films_watch_events_cinema_seen` (AFTER INSERT o UPDATE OF venue en `films_watch_events` con `venue = 'cinema'`, cualquier cine) y `films_cinema_catalog_sync` v3, que la pone en las fichas nuevas y en las ya existentes del cartel. El Worker no escribe la columna.
 
+## Bienvenida
+
+Al abrir Films por primera vez sin sesión, la web y la app de iOS sugieren entrar con Google, cuentan qué se pierde sin cuenta y dejan continuar.
+Sale una sola vez por navegador (`films.welcome` en localStorage) o por iPhone (`welcomed` en las preferencias), y en la web no tapa un enlace
+directo a una película. El texto está en `src/components/welcome.tsx` y en `ios/Films/Sheets/WelcomeSheet.swift`: si cambia uno, hay que cambiar el otro.
+
 ## PWA y sin conexión
 
 - `public/sw.js` es la plantilla. En el build, `vite.config.ts` (plugin `films-sw-precache`) le mete el id del build y la lista de ficheros a precachear, así que cada despliegue instala un service worker nuevo.

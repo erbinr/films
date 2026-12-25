@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react'
 import { HouseIcon, LayoutGridIcon, LibraryBigIcon, UserRoundIcon, type LucideIcon } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
@@ -9,6 +10,7 @@ import { SantaSleigh } from '@/components/santa-sleigh'
 import { Snowfall, SnowCap } from '@/components/season'
 import { Splash } from '@/components/splash'
 import { TmdbNotice } from '@/components/tmdb-notice'
+import { Welcome } from '@/components/welcome'
 import { todayInLisbon } from '@/lib/format'
 import { scrollViewToTop } from '@/lib/scroll'
 import { isSnowSeason } from '@/lib/season'
@@ -35,10 +37,13 @@ export function Shell() {
   const location = useLocation()
   const snow = isSnowSeason(todayInLisbon())
   const profileActive = location.pathname === '/ajustes'
+  const [started, setStarted] = useState(false)
+  const start = useCallback(() => setStarted(true), [])
 
   return (
     <div className="min-h-dvh">
-      <Splash loading={catalog.loading} />
+      <Splash loading={catalog.loading} onGone={start} />
+      <Welcome started={started} />
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border/60 bg-[var(--sala)] px-4 py-6 md:flex">
         <Link to="/" className="flex items-center gap-3 px-2" aria-label="Films, ir a Hoy">
           <Logo className="size-11" />
