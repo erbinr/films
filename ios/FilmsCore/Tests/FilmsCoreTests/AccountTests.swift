@@ -256,6 +256,7 @@ private let tokenBody = #"{"access_token":"nuevo","refresh_token":"r2","expires_
 
     @Test func etiquetasDeDia() {
         #expect(["2026-12-24", "2026-12-25", "2026-12-27"].map { Cinema.dayLabel($0, today: "2026-12-24") } == ["Hoy", "Mañana", "dom 27"])
+        #expect(["2026-12-31", "2027-01-01", "2027-01-06"].map { Cinema.dayLabel($0, today: "2026-12-25") } == ["jue 31", "1 de enero", "6 de enero"])
     }
 }
 

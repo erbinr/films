@@ -1,4 +1,5 @@
 // Funciones del cine: cómo se muestran y cuál es la próxima. Sin dependencias de React para poder probarlas.
+import { dayLabel } from './wrapped'
 
 // El único cine que sigue Films (el mismo nombre que guarda el Worker en el cartel).
 export const CINEMA_NAME = 'Cinemas NOS Forum Madeira'
@@ -44,7 +45,7 @@ export function lisbonTime(now = new Date()): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now)
 }
 
-// Etiqueta corta para los chips de día: «Hoy», «Mañana», «dom 14».
+// Etiqueta corta del día: «Hoy», «Mañana», «dom 14» y, desde una semana, con el mes: «6 de enero».
 export function dayChipLabel(date: string, today: string): string {
   const [year, month, day] = date.split('-').map(Number)
   if (!year || !month || !day) return date
@@ -53,6 +54,7 @@ export function dayChipLabel(date: string, today: string): string {
   const diff = Math.round((at - Date.UTC(ty, tm - 1, td, 12)) / 86_400_000)
   if (diff === 0) return 'Hoy'
   if (diff === 1) return 'Mañana'
+  if (diff >= 7) return dayLabel(date)
   const weekday = new Intl.DateTimeFormat('es-MX', { weekday: 'short', timeZone: 'UTC' }).format(new Date(at)).replace('.', '')
   return `${weekday} ${day}`
 }

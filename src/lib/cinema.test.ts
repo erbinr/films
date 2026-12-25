@@ -27,6 +27,11 @@ describe('dayChipLabel', () => {
     expect(dayChipLabel('2026-12-14', '2026-12-12')).toBe('lun 14')
     expect(dayChipLabel('2027-01-01', '2026-12-31')).toBe('Mañana')
   })
+  it('desde una semana dice el mes', () => {
+    expect(dayChipLabel('2026-12-31', '2026-12-25')).toBe('jue 31')
+    expect(dayChipLabel('2027-01-01', '2026-12-25')).toBe('1 de enero')
+    expect(dayChipLabel('2027-01-06', '2026-12-25')).toBe('6 de enero')
+  })
 })
 
 describe('todayLine', () => {

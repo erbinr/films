@@ -116,8 +116,8 @@ struct PosterStrip: View {
                         Poster(url: item.poster, title: item.title, size: .thumb)
                             .overlay(alignment: .bottom) {
                                 if let badge = item.badge {
-                                    Text(badge).font(.sans(11, .semibold)).monospacedDigit().foregroundStyle(.pantalla).lineLimit(1)
-                                        .frame(maxWidth: .infinity, minHeight: 21).background(Color.sala.opacity(0.85))
+                                    Text(badge).font(.sans(11, .semibold)).monospacedDigit().foregroundStyle(.pantalla).lineLimit(1).minimumScaleFactor(0.7)
+                                        .padding(.horizontal, 3).frame(maxWidth: .infinity, minHeight: 21).background(Color.sala.opacity(0.85))
                                         .clipShape(.rect(bottomLeadingRadius: 9, bottomTrailingRadius: 9))
                                 }
                             }

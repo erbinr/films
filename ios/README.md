@@ -39,7 +39,7 @@ Caduca a los 7 días (se repite el ⌘R) y no recibe avisos. Usa el identificado
 
 ## TestFlight
 
-Con la cuenta de desarrollador aprobada: crea la app `com.erbinr.films` en App Store Connect, sube `CURRENT_PROJECT_VERSION` y en Xcode usa
+La app `com.erbinr.films` ya existe en App Store Connect. En cada subida, aumenta `CURRENT_PROJECT_VERSION` y en Xcode usa
 Product → Archive → Distribute App → TestFlight. Release ya lleva el permiso de avisos y el manifiesto de privacidad.
 
 ## Entrar con Google
