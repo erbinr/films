@@ -149,11 +149,12 @@ public enum Cinema {
     public static let name = "Cinemas NOS Forum Madeira"
     private static let weekdays = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"]
 
-    /// «Hoy», «Mañana», «dom 14».
+    /// «Hoy», «Mañana», «dom 14» y, desde una semana, con el mes: «6 de enero».
     public static func dayLabel(_ day: String, today: String) -> String {
         if day == today { return "Hoy" }
         if day == Format.day(today, adding: 1) { return "Mañana" }
         guard let date = Format.date(day) else { return day }
+        if day >= Format.day(today, adding: 7) { return Format.longDate(day) }
         // El 1 de enero de 1970 fue jueves.
         let index = (Int((date.timeIntervalSince1970 / 86_400).rounded(.down)) + 4) % 7
         return "\(weekdays[index]) \(Int(day.suffix(2)) ?? 0)"
