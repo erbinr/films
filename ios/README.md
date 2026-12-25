@@ -19,8 +19,14 @@ Sin Mac, los tests del paquete:
 docker run --rm -v "$PWD/FilmsCore":/src -w /src swift:6.2 swift test
 ```
 
-Cada PR que toca `ios/` compila la app y deja las capturas en el artefacto `capturas` de GitHub Actions. El repositorio es privado y los
-minutos de macOS son limitados: el trabajo no corre en `main` ni en cambios que solo toquen la web.
+Antes de cada PR, el recorrido completo se pasa en el Mac (⌘U en Xcode, o en la terminal):
+
+```bash
+xcodebuild test -project Films.xcodeproj -scheme Films -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -resultBundlePath /tmp/recorrido.xcresult
+```
+
+Las capturas quedan dentro de ese resultado. En GitHub, los PR solo pasan los tests de `FilmsCore` en Linux: los minutos de macOS son limitados,
+así que la compilación de la app solo corre si se lanza a mano (Actions → iOS → Run workflow).
 
 ## Instalarla en un iPhone sin pagar
 
