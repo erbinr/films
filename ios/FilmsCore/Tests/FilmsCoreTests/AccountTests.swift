@@ -300,6 +300,27 @@ private let tokenBody = #"{"access_token":"nuevo","refresh_token":"r2","expires_
         #expect(Season.hat("2026-12-01") && !Season.hat("2027-01-01"))
     }
 
+    @Test func fuegosDel26Al31() {
+        let days = ["2026-11-23", "2026-11-24", "2026-12-25", "2026-12-26", "2026-12-31", "2027-01-01", "2027-01-05", "2027-01-06"]
+        #expect(days.map(Season.show) == [nil, .santa, .santa, .fireworks, .fireworks, .santa, .santa, nil])
+    }
+
+    @Test func tandaDeFuegos() {
+        for _ in 0..<200 {
+            let show = FireworkShow.random()
+            #expect((5...60).contains(show.gap) && (5...8).contains(show.fireworks.count))
+            #expect(show.fireworks.allSatisfy { (0...1).contains($0.x) && (0...0.5).contains($0.y) && $0.end <= show.duration })
+            #expect(zip(show.fireworks, show.fireworks.dropFirst()).allSatisfy { $0.launch < $1.launch })
+        }
+    }
+
+    @Test func lasChispasFrenanYCaen() {
+        let spark = Spark(vx: 1, vy: 0, life: 2)
+        let (a, b, c) = (spark.offset(0.3), spark.offset(0.6), spark.offset(0.9))
+        #expect(spark.offset(0).x == 0 && spark.offset(0).y == 0)
+        #expect(b.x - a.x > c.x - b.x && c.y - b.y > b.y - a.y)
+    }
+
     @Test func laRisaSuenaTresVecesYNoSatura() {
         let samples = HoHoHo.samples()
         #expect(samples.allSatisfy { $0.isFinite && abs($0) <= 0.81 })

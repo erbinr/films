@@ -2,10 +2,20 @@ import Foundation
 
 /// Decoración de temporada. Los días son de Lisboa (AAAA-MM-DD).
 public enum Season {
-    /// Nieve y trineo: del 24 de noviembre al 5 de enero.
+    /// Lo que pasa por la pantalla de vez en cuando.
+    public enum Show: String, Sendable { case santa, fireworks }
+
+    /// Nieve: del 24 de noviembre al 5 de enero.
     public static func snows(_ day: String) -> Bool {
         let date = day.dropFirst(5)
         return date >= "11-24" || date <= "01-05"
+    }
+
+    /// Santa con la nieve y, del 26 al 31 de diciembre, fuegos artificiales en su lugar.
+    public static func show(_ day: String) -> Show? {
+        let date = day.dropFirst(5)
+        if date >= "12-26" && date <= "12-31" { return .fireworks }
+        return snows(day) ? .santa : nil
     }
 
     /// Gorro de Navidad en el logo: todo diciembre.

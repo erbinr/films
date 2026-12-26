@@ -11,7 +11,7 @@ App nativa en SwiftUI. Lee el mismo catálogo que la web (Supabase, clave public
 Con un Mac y Xcode 26, abre `Films.xcodeproj` y pulsa ⌘R. En Product → Scheme → Edit Scheme → Arguments se pueden añadir, solo en Debug:
 
 - `-demo`: cuenta de ejemplo en memoria, con hogar, listas y diario. No toca datos de nadie.
-- `-temporada NO` quita la nieve y `-temporada trineo` hace pasar el trineo enseguida.
+- `-temporada NO` quita la nieve, `-temporada trineo` hace pasar el trineo enseguida y `-temporada fuegos` lanza los fuegos artificiales.
 
 Sin Mac, los tests del paquete:
 

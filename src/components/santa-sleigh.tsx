@@ -1,22 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type AnimationEvent } from 'react'
+import { useEffect, useRef, useState, type AnimationEvent } from 'react'
 import { playHoHoHo } from '@/lib/ho-ho-ho'
+import { useReducedMotion } from '@/lib/reduced-motion'
 import { planSleighPass, type SleighPass } from '@/lib/sleigh'
-
-const REDUCED = '(prefers-reduced-motion: reduce)'
-
-function subscribeReduced(onChange: () => void) {
-  const query = window.matchMedia(REDUCED)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-
-function useReducedMotion(): boolean {
-  return useSyncExternalStore(
-    subscribeReduced,
-    () => window.matchMedia(REDUCED).matches,
-    () => true,
-  )
-}
 
 type Pass = SleighPass & { id: number }
 

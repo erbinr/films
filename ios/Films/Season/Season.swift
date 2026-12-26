@@ -2,17 +2,22 @@ import AVFoundation
 import FilmsCore
 import SwiftUI
 
-/// Nieve y trineo de temporada, por encima de las pestañas. Con «Reducir movimiento» no aparecen.
+/// Nieve y, de vez en cuando, Santa o fuegos artificiales, por encima de las pestañas. Con «Reducir movimiento» no aparecen.
 struct SeasonLayer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(Settings.self) private var settings
 
     var body: some View {
-        // `-temporada NO` la quita y `-temporada trineo` hace pasar el trineo enseguida (pruebas).
+        // `-temporada NO` lo quita todo; `-temporada trineo` y `-temporada fuegos` los hacen salir enseguida (pruebas).
         let forced = UserDefaults.standard.string(forKey: "temporada")
-        if !reduceMotion, forced != "NO", forced == "trineo" || Season.snows(Format.today()) {
+        let soon = forced == "trineo" || forced == "fuegos"
+        let today = Format.today()
+        let show: Season.Show? = forced == "trineo" ? .santa : forced == "fuegos" ? .fireworks : Season.show(today)
+        if !reduceMotion, forced != "NO", soon || Season.snows(today) {
             ZStack {
                 Snowfall()
-                SleighLane(soon: forced == "trineo")
+                if show == .santa, settings.santa { SleighLane(soon: soon) }
+                if show == .fireworks, settings.fireworks { FireworksSky(soon: soon) }
             }
             .ignoresSafeArea()
             .accessibilityHidden(true)

@@ -10,3 +10,10 @@ export function isSnowSeason(day: string): boolean {
 export function isHatSeason(day: string): boolean {
   return day.slice(5, 7) === '12'
 }
+
+/** Lo que pasa por la pantalla de vez en cuando: Santa con la nieve y, del 26 al 31 de diciembre, fuegos artificiales. */
+export function seasonShow(day: string): 'santa' | 'fireworks' | null {
+  const md = day.slice(5)
+  if (md >= '12-26' && md <= '12-31') return 'fireworks'
+  return isSnowSeason(day) ? 'santa' : null
+}

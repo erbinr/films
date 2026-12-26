@@ -203,6 +203,22 @@ final class RecorridoTests: XCTestCase {
         capture("60-trineo", after: 4)
     }
 
+    func testFuegosYAnimaciones() {
+        launch(season: "fuegos")
+        capture("61-fuegos", after: 3.5)
+        tab("Perfil")
+        let toggle = app.switches["fuegos"].firstMatch
+        for _ in 0..<6 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable, "Perfil no tiene el interruptor de los fuegos")
+        XCTAssertEqual(toggle.value as? String, "1", "Los fuegos deberían empezar encendidos")
+        // El toque va al extremo derecho, donde está el interruptor.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(wait(3) { toggle.value as? String == "0" }, "Los fuegos no se apagaron")
+        capture("62-animaciones", after: 1)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(wait(3) { toggle.value as? String == "1" }, "Los fuegos no se encendieron")
+    }
+
     // MARK: Ayudas
 
     private func launch(_ extra: String..., season: String = "NO", welcomed: String? = "YES") {

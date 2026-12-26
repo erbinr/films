@@ -43,6 +43,7 @@ struct ProfileView: View {
                     }
                     .padding(.vertical, 15)
                 }
+                animations
                 VStack(alignment: .leading, spacing: 0) {
                     if account.user != nil {
                         Button("Cerrar sesión") { leaving = true }
@@ -61,6 +62,18 @@ struct ProfileView: View {
         }
         .rootScreen()
         .refreshable { await account.refresh() }
+    }
+
+    private var animations: some View {
+        @Bindable var settings = settings
+        return Panel(title: "Animaciones", note: "Santa pasa del 24 de noviembre al 5 de enero, y los fuegos artificiales del 26 al 31 de diciembre en su lugar. Se guarda en este iPhone.") {
+            Row("Santa en trineo") {
+                Toggle("Santa en trineo", isOn: $settings.santa).labelsHidden().tint(accent).accessibilityIdentifier("santa")
+            }
+            Row("Fuegos artificiales") {
+                Toggle("Fuegos artificiales", isOn: $settings.fireworks).labelsHidden().tint(accent).accessibilityIdentifier("fuegos")
+            }
+        }
     }
 
     private var header: some View {

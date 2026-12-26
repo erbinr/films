@@ -6,14 +6,16 @@ import { useCatalog } from '@/catalog/catalog-context'
 import { usePrefs } from '@/prefs/prefs-context'
 import { Logo } from '@/components/logo'
 import { OfflineNotice } from '@/components/offline-notice'
+import { Fireworks } from '@/components/fireworks'
 import { SantaSleigh } from '@/components/santa-sleigh'
 import { Snowfall, SnowCap } from '@/components/season'
 import { Splash } from '@/components/splash'
 import { TmdbNotice } from '@/components/tmdb-notice'
 import { Welcome } from '@/components/welcome'
+import { useAnimations } from '@/lib/animations'
 import { todayInLisbon } from '@/lib/format'
 import { scrollViewToTop } from '@/lib/scroll'
-import { isSnowSeason } from '@/lib/season'
+import { isSnowSeason, seasonShow } from '@/lib/season'
 import type { SessionUser } from '@/lib/types'
 import { cn } from 'cn'
 
@@ -35,7 +37,10 @@ export function Shell() {
   const { regionStatus } = usePrefs()
   const catalog = useCatalog()
   const location = useLocation()
-  const snow = isSnowSeason(todayInLisbon())
+  const today = todayInLisbon()
+  const snow = isSnowSeason(today)
+  const show = seasonShow(today)
+  const animations = useAnimations()
   const profileActive = location.pathname === '/ajustes'
   const [started, setStarted] = useState(false)
   const start = useCallback(() => setStarted(true), [])
@@ -83,7 +88,8 @@ export function Shell() {
         <TmdbNotice />
       </div>
       {snow && <Snowfall />}
-      {snow && <SantaSleigh />}
+      {show === 'santa' && animations.santa && <SantaSleigh />}
+      {show === 'fireworks' && animations.fireworks && <Fireworks />}
       <nav
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-[#15110d]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         aria-label="Secciones"
