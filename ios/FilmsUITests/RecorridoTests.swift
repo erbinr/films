@@ -170,10 +170,11 @@ final class RecorridoTests: XCTestCase {
         XCTAssertTrue(element("pelicula").waitForExistence(timeout: 30))
         app.buttons["sorteo"].tap()
         XCTAssertTrue(app.buttons["sortear"].waitForExistence(timeout: 5))
+        // El sorteo recuerda cómo se usó la última vez.
+        app.buttons["Con IA"].firstMatch.tap()
         capture("40-sorteo", after: 1)
         app.buttons["sortear"].tap()
         XCTAssertTrue(element("propuesta").waitForExistence(timeout: 10), "La IA de ejemplo no contestó")
-        capture("41-sorteo-ia-hablando", after: 0)
         capture("41-sorteo-ia")
         app.buttons["Cambiar opciones"].firstMatch.tap()
         app.buttons["Al azar"].firstMatch.tap()
@@ -237,6 +238,9 @@ final class RecorridoTests: XCTestCase {
         home.lifetime = .keepAlways
         add(home)
         app.activate()
+        // Al volver al frente, un toque inmediato se pierde.
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "La app no volvió al frente")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         app.buttons["icono-cream"].firstMatch.tap()
         acceptIconNotice()
     }

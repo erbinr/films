@@ -14,7 +14,11 @@ enum AppIcon {
         let app = UIApplication.shared
         let wanted = name(color, Season.look(Format.today()))
         guard app.supportsAlternateIcons, app.alternateIconName != wanted else { return }
-        try await app.setAlternateIconName(wanted)
+        do { try await app.setAlternateIconName(wanted) } catch {
+            // iOS contesta a veces «no disponible por ahora» si acaba de cambiarlo: se intenta una vez más.
+            try await Task.sleep(for: .seconds(1))
+            try await app.setAlternateIconName(wanted)
+        }
     }
 }
 
