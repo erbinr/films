@@ -7,8 +7,13 @@ import Observation
 final class Settings {
     var country: String { didSet { defaults.set(country, forKey: "country") } }
     var accent: Accent { didSet { defaults.set(accent.rawValue, forKey: "accent") } }
+    /// Color de la cámara en el ícono de la pantalla de inicio. Solo en este iPhone.
+    var icon: Accent { didSet { defaults.set(icon.rawValue, forKey: "icono") } }
     var prefs: HousePrefs { didSet { defaults.set(try? JSONEncoder().encode(prefs), forKey: "prefs") } }
 
+    /// Animaciones de temporada que se quieren ver. Solo en este iPhone.
+    var santa: Bool { didSet { defaults.set(santa, forKey: "santa") } }
+    var fireworks: Bool { didSet { defaults.set(fireworks, forKey: "fuegos") } }
     /// Ya se ofreció iniciar sesión en la primera apertura.
     var welcomed: Bool { didSet { defaults.set(welcomed, forKey: "welcomed") } }
 
@@ -18,7 +23,10 @@ final class Settings {
         self.defaults = defaults
         country = defaults.string(forKey: "country") ?? "PT"
         accent = defaults.string(forKey: "accent").flatMap(Accent.init) ?? .gold
+        icon = defaults.string(forKey: "icono").flatMap(Accent.init) ?? .cream
         prefs = defaults.data(forKey: "prefs").flatMap { try? JSONDecoder().decode(HousePrefs.self, from: $0) } ?? HousePrefs()
+        santa = defaults.object(forKey: "santa") == nil || defaults.bool(forKey: "santa")
+        fireworks = defaults.object(forKey: "fuegos") == nil || defaults.bool(forKey: "fuegos")
         welcomed = defaults.bool(forKey: "welcomed")
     }
 

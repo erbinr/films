@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { setAnimations, useAnimations } from '@/lib/animations'
 import { ACCENTS } from '@/lib/accents'
 import { APP_VERSION, BUILD_DATE, BUILD_ID } from '@/lib/version'
 import { regionName, sortedRegions } from '@/lib/regions'
@@ -21,6 +22,7 @@ export function SettingsPage() {
   const { id, setAccent } = useAccent()
   const { user, signOut, exitDemo } = useAuth()
   const prefs = usePrefs()
+  const animations = useAnimations()
   const selfMember = prefs.household?.members.find((member) => member.userId === user?.id) ?? null
   const navigate = useNavigate()
   const [joinCode, setJoinCode] = useState('')
@@ -247,6 +249,11 @@ export function SettingsPage() {
             </li>
           ))}
         </ul>
+      </Group>
+
+      <Group title="Animaciones" note="Santa pasa del 24 de noviembre al 5 de enero, y los fuegos artificiales del 26 al 31 de diciembre en su lugar. Se guarda en este navegador.">
+        <Toggle label="Santa en trineo" checked={animations.santa} onChange={(value) => setAnimations({ santa: value })} />
+        <Toggle label="Fuegos artificiales" checked={animations.fireworks} onChange={(value) => setAnimations({ fireworks: value })} />
       </Group>
 
       <div className="mt-auto flex flex-col gap-4 pt-4">

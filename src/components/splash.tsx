@@ -61,7 +61,7 @@ export function Splash({ loading, onGone }: { loading: boolean; onGone: () => vo
       aria-label="Abriendo Films"
     >
       <div className="splash-beam" aria-hidden="true" />
-      <Logo className="relative z-10 size-28" spinning />
+      <Logo className="relative z-10 size-28 projector-shake" spinning />
       <p className="splash-word relative z-10 mt-4 font-serif text-3xl font-semibold text-[var(--cream)]">Films</p>
     </div>
   )

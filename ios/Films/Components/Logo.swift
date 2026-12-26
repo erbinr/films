@@ -1,30 +1,69 @@
 import FilmsCore
 import SwiftUI
 
-/// El proyector de Films, con las mismas medidas que el SVG de la web (lienzo de 100 × 100).
+/// Filmy, el proyector de Films, con las mismas medidas que el SVG de la web (lienzo de 100 × 100).
+/// En temporada lleva gorro o fuegos artificiales detrás.
 struct Logo: View {
-    /// Giro de los rollos, en grados.
-    var spin: Double = 0
+    /// Cara de Filmy cuando habla o piensa. Sin ella, el logo de siempre: dos ojos y sin boca.
+    struct Face {
+        var gaze = CGSize.zero
+        var eyes = 1.0
+        var mouth = CGSize(width: 0.8, height: 0.3)
+    }
+
+    /// Giro de cada rollo, en grados.
+    var left = 0.0
+    var right = 0.0
+    var face: Face?
+    /// Sin fuegos detrás, donde estorbarían.
+    var calm = false
+    /// Lo que se ve por los agujeros y los ojos.
+    var ground = Color.sala
     @Environment(\.accent) private var accent
 
     var body: some View {
+        let look = Season.look(Format.today())
         ZStack {
-            LogoShape(spin: spin).fill(accent, style: FillStyle(eoFill: true))
+            if look == .fireworks, !calm {
+                Sky()
+                LogoReels().fill(ground)
+            }
+            LogoShape(left: left, right: right).fill(accent, style: FillStyle(eoFill: true))
             LogoBody().fill(accent)
-            LogoEyes().fill(Color.sala)
-            if Season.hat(Format.today()) { Hat() }
+            LogoEyes(gaze: face?.gaze ?? .zero, open: face?.eyes ?? 1).fill(ground)
+            if let face { LogoMouth(scale: face.mouth).fill(ground) }
+            if look == .hat { Hat() }
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)
     }
 }
 
-private nonisolated struct LogoShape: Shape {
-    var spin: Double
-    var animatableData: Double {
-        get { spin }
-        set { spin = newValue }
+/// El mismo cielo que lleva el ícono de la app, en las medidas del logo.
+private struct Sky: View {
+    var body: some View {
+        GeometryReader { space in
+            let width = space.size.width
+            Image("Fuegos").resizable()
+                .frame(width: width * 1.868, height: width * 1.868)
+                .offset(x: -width * 0.419, y: -width * 0.382)
+        }
+        .allowsHitTesting(false)
     }
+}
+
+private nonisolated struct LogoReels: Shape {
+    func path(in rect: CGRect) -> Path {
+        let scale = rect.width / 100
+        var path = Path()
+        for cx in [34.0, 66.0] { path.addEllipse(in: CGRect(x: (cx - 15) * scale, y: 11 * scale, width: 30 * scale, height: 30 * scale)) }
+        return path
+    }
+}
+
+private nonisolated struct LogoShape: Shape {
+    let left: Double
+    let right: Double
 
     func path(in rect: CGRect) -> Path {
         let scale = rect.width / 100
@@ -32,7 +71,7 @@ private nonisolated struct LogoShape: Shape {
             CGRect(x: (x - r) * scale, y: (y - r) * scale, width: 2 * r * scale, height: 2 * r * scale)
         }
         var path = Path()
-        for cx in [34.0, 66.0] {
+        for (cx, spin) in [(34.0, left), (66.0, right)] {
             path.addEllipse(in: circle(cx, 26, 15.5))
             path.addEllipse(in: circle(cx, 26, 3.7))
             for step in 0..<4 {
@@ -60,17 +99,33 @@ private nonisolated struct LogoBody: Shape {
 }
 
 private nonisolated struct LogoEyes: Shape {
+    let gaze: CGSize
+    /// De 0 (cerrados) a 1.
+    let open: Double
+
     func path(in rect: CGRect) -> Path {
         let scale = rect.width / 100
+        let height = 15.2 * max(0.08, open)
         var path = Path()
         for x in [40.0, 60.0] {
-            path.addEllipse(in: CGRect(x: (x - 5.2) * scale, y: 46.4 * scale, width: 10.4 * scale, height: 15.2 * scale))
+            path.addEllipse(in: CGRect(x: (x - 5.2 + gaze.width) * scale, y: (54 - height / 2 + gaze.height) * scale, width: 10.4 * scale, height: height * scale))
         }
         return path
     }
 }
 
-/// Gorro de Navidad sobre el rollo izquierdo, todo diciembre.
+private nonisolated struct LogoMouth: Shape {
+    let scale: CGSize
+
+    func path(in rect: CGRect) -> Path {
+        let unit = rect.width / 100
+        let width = 8.8 * scale.width
+        let height = 6 * scale.height
+        return Path(ellipseIn: CGRect(x: (50 - width / 2) * unit, y: (64 - height / 2) * unit, width: width * unit, height: height * unit))
+    }
+}
+
+/// Gorro de Navidad sobre el rollo izquierdo, del 1 al 25 de diciembre.
 private struct Hat: View {
     var body: some View {
         // El pompón sube por encima del logo: el lienzo gana 14 unidades arriba, como el SVG de la web, para no cortarlo.
@@ -103,40 +158,3 @@ private struct Hat: View {
     }
 }
 
-/// Arranque: giran los rollos, aparece el nombre y se va en cuanto hay catálogo (entre 0,9 y 1,6 s).
-struct SplashView: View {
-    let ready: Bool
-    let done: () -> Void
-    @State private var spin = 0.0
-    @State private var word = false
-    @State private var leaving = false
-    @State private var minimumPassed = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(spacing: 17) {
-            Logo(spin: spin).frame(width: 119)
-            Text("Films").font(.display(32)).foregroundStyle(.pantalla).opacity(word ? 1 : 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.sala.ignoresSafeArea())
-        .opacity(leaving ? 0 : 1)
-        .accessibilityElement()
-        .accessibilityLabel("Abriendo Films")
-        .task {
-            if !reduceMotion { withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 1.1)) { spin = 360 } }
-            withAnimation(.easeOut(duration: 0.45).delay(0.4)) { word = true }
-            try? await Task.sleep(for: .seconds(0.9))
-            minimumPassed = true
-            if ready { leave() }
-            try? await Task.sleep(for: .seconds(0.7))
-            leave()
-        }
-        .onChange(of: ready) { if ready && minimumPassed { leave() } }
-    }
-
-    private func leave() {
-        guard !leaving else { return }
-        withAnimation(.easeIn(duration: 0.35)) { leaving = true } completion: { done() }
-    }
-}

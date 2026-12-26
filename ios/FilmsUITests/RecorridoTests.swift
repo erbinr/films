@@ -170,6 +170,8 @@ final class RecorridoTests: XCTestCase {
         XCTAssertTrue(element("pelicula").waitForExistence(timeout: 30))
         app.buttons["sorteo"].tap()
         XCTAssertTrue(app.buttons["sortear"].waitForExistence(timeout: 5))
+        // El sorteo recuerda cómo se usó la última vez.
+        app.buttons["Con IA"].firstMatch.tap()
         capture("40-sorteo", after: 1)
         app.buttons["sortear"].tap()
         XCTAssertTrue(element("propuesta").waitForExistence(timeout: 10), "La IA de ejemplo no contestó")
@@ -203,7 +205,55 @@ final class RecorridoTests: XCTestCase {
         capture("60-trineo", after: 4)
     }
 
+    func testFuegosYAnimaciones() {
+        launch(season: "fuegos")
+        capture("61-fuegos", after: 3.5)
+        tab("Perfil")
+        let toggle = app.switches["fuegos"].firstMatch
+        for _ in 0..<6 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable, "Perfil no tiene el interruptor de los fuegos")
+        XCTAssertEqual(toggle.value as? String, "1", "Los fuegos deberían empezar encendidos")
+        // El toque va al extremo derecho, donde está el interruptor.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(wait(3) { toggle.value as? String == "0" }, "Los fuegos no se apagaron")
+        capture("62-animaciones", after: 1)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(wait(3) { toggle.value as? String == "1" }, "Los fuegos no se encendieron")
+    }
+
+    func testIcono() {
+        launch()
+        tab("Perfil")
+        let coral = app.buttons["icono-coral"].firstMatch
+        for _ in 0..<6 where !(coral.exists && coral.isHittable) { app.swipeUp() }
+        XCTAssertTrue(coral.isHittable, "Perfil no tiene los íconos")
+        capture("63-iconos", after: 1)
+        coral.tap()
+        acceptIconNotice()
+        XCTAssertTrue(wait(5) { coral.isSelected }, "El ícono coral no quedó elegido")
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let home = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        home.name = "64-pantalla-de-inicio"
+        home.lifetime = .keepAlways
+        add(home)
+        app.activate()
+        // Al volver al frente, un toque inmediato se pierde.
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "La app no volvió al frente")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        app.buttons["icono-cream"].firstMatch.tap()
+        acceptIconNotice()
+    }
+
     // MARK: Ayudas
+
+    /// iOS avisa de cada cambio de ícono; el aviso es del sistema y puede salir dentro o fuera de la app.
+    private func acceptIconNotice() {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(wait(6) { self.app.alerts.firstMatch.exists || system.alerts.firstMatch.exists }, "iOS no avisó del cambio de ícono")
+        let alert = app.alerts.firstMatch.exists ? app.alerts.firstMatch : system.alerts.firstMatch
+        alert.buttons.firstMatch.tap()
+    }
 
     private func launch(_ extra: String..., season: String = "NO", welcomed: String? = "YES") {
         app = XCUIApplication()

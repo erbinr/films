@@ -49,6 +49,7 @@ struct RootView: View {
             .sensoryFeedback(trigger: account.toast?.id) { _, id in id == nil ? nil : account.toast?.failed == true ? .error : .success }
             .task { await catalog.start() }
             .task { await account.start() }
+            .modifier(SeasonalIcon(ready: !splash && account.ready && !offersWelcome && router.sheet == nil && !router.sorteoOpen))
             .onChange(of: offersWelcome) { if offersWelcome { router.sheet = .welcome } }
             .onChange(of: account.user?.id) { _, id in if id != nil { settings.welcomed = true } }
     }

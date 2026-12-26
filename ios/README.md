@@ -2,8 +2,9 @@
 
 App nativa en SwiftUI. Lee el mismo catálogo que la web (Supabase, clave publicable con RLS). iOS 18 o posterior.
 
-- `Films/`: la app. Colores y tipografías en `Theme/`, pantallas en `Screens/`, recuento y su video en `Recap/`, nieve y trineo en `Season/`.
+- `Films/`: la app. Colores y tipografías en `Theme/`, pantallas en `Screens/`, recuento y su video en `Recap/`, nieve, trineo y fuegos en `Season/`.
 - `FilmsCore/`: paquete Swift con los modelos, los filtros y la lectura de datos. Sin interfaz, con tests que corren en Linux.
+- `tools/iconos.cjs`: dibuja los íconos alternativos (color de la cámara y temporada) a partir del principal.
 - `FilmsUITests/`: recorre la app con el catálogo real y saca capturas.
 
 ## Probar
@@ -11,7 +12,7 @@ App nativa en SwiftUI. Lee el mismo catálogo que la web (Supabase, clave public
 Con un Mac y Xcode 26, abre `Films.xcodeproj` y pulsa ⌘R. En Product → Scheme → Edit Scheme → Arguments se pueden añadir, solo en Debug:
 
 - `-demo`: cuenta de ejemplo en memoria, con hogar, listas y diario. No toca datos de nadie.
-- `-temporada NO` quita la nieve y `-temporada trineo` hace pasar el trineo enseguida.
+- `-temporada NO` quita la nieve, `-temporada trineo` hace pasar el trineo enseguida y `-temporada fuegos` lanza los fuegos artificiales.
 
 Sin Mac, los tests del paquete:
 

@@ -206,12 +206,40 @@
 }
 
 /* Lenguaje Sala: el logo gira los rollos en el arranque. */
-.reel-spin {
-  animation: reel-spin 1.1s cubic-bezier(0.4, 0, 0.2, 1) 1;
+/* Como un proyector: arrancan, cogen velocidad y siguen; un rollo va algo más despacio que el otro y todo tiembla. */
+.reel-spin { animation: reel-start 0.5s cubic-bezier(0.5, 0, 0.8, 0.6), reel-turn 0.8s linear 0.5s infinite; }
+.reel-spin-slow { animation-duration: 0.5s, 0.96s; }
+@keyframes reel-start { from { transform: rotate(-150deg); } to { transform: rotate(0deg); } }
+@keyframes reel-turn { to { transform: rotate(360deg); } }
+.projector-shake { animation: projector-shake 0.17s linear 0.15s infinite; }
+@keyframes projector-shake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-0.7px, 0.9px) rotate(-0.35deg); }
+  45% { transform: translate(0.6px, -0.8px) rotate(0.3deg); }
+  70% { transform: translate(-0.4px, -0.5px) rotate(0.2deg); }
+  85% { transform: translate(0.7px, 0.6px) rotate(-0.25deg); }
 }
-@keyframes reel-spin {
-  to { transform: rotate(360deg); }
+
+/* Filmy en el sorteo con IA: parpadea, mira hacia arriba y gira los rollos al pensar, y mueve la boca al hablar. */
+.filmy-eyes { transform-origin: 50px 54px; }
+.filmy .filmy-eyes { animation: filmy-blink 4.2s ease-in-out infinite; }
+.filmy-mouth { transform-origin: 50px 64px; transform: scale(0.8, 0.3); transition: transform 0.15s ease-out; }
+.filmy-thinking .filmy-eyes { animation: filmy-look 2.4s ease-in-out infinite; }
+.filmy-thinking .filmy-mouth { transform: scale(0.45, 0.4); }
+.filmy-thinking .reel { animation: reel-turn 1.6s linear infinite; }
+.filmy-talking { animation: filmy-nod 0.9s ease-in-out infinite; }
+.filmy-talking .filmy-mouth { animation: filmy-talk 0.62s ease-in-out infinite; }
+.filmy-talking .reel { animation: reel-turn 3s linear infinite; }
+@keyframes filmy-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.08); } }
+@keyframes filmy-look { 0%, 100% { transform: translate(-2px, -2.6px); } 50% { transform: translate(2.4px, -2.6px); } }
+@keyframes filmy-talk {
+  0%, 100% { transform: scale(0.8, 0.3); }
+  18% { transform: scale(1, 1); }
+  38% { transform: scale(0.7, 0.45); }
+  58% { transform: scale(0.95, 0.85); }
+  78% { transform: scale(0.6, 0.6); }
 }
+@keyframes filmy-nod { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: translateY(-1px) rotate(1.5deg); } }
 
 /* Arranque en frío: haz de luz, nombre y el logo sube a la cabecera. */
 .splash-beam {
@@ -314,6 +342,15 @@
   animation: sleigh-bubble 0.25s ease-out both;
 }
 @keyframes sleigh-bubble { from { opacity: 0; transform: translateY(6px) scale(0.85); } to { opacity: 1; transform: none; } }
+/* Fin de año: fuegos artificiales por encima de todo, sin recibir toques. */
+.fireworks {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 26;
+}
 /* Galope: las patas delanteras se estiran hacia adelante y barren hacia atrás; las traseras empujan. */
 .deer-leg, .deer-shin { transform-origin: 0 0; animation: 0.48s linear infinite; }
 .deer-leg-front { animation-name: deer-leg-front; }
@@ -392,10 +429,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .filmy, .filmy .filmy-eyes, .filmy .filmy-mouth, .filmy .reel, .projector-shake { animation: none; }
   .reel-spin, .splash-beam, .splash-word, .splash-out { animation: none; }
   .splash-word { opacity: 1; }
   .snowfall { display: none; }
   .snow-cap { animation: none; }
-  .sleigh-lane { display: none; }
+  .sleigh-lane, .fireworks { display: none; }
   .popcorn-piece, .story-pop, .story-slide-left, .story-slide-right { animation: none; }
 }

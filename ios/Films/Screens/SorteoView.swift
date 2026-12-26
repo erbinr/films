@@ -190,7 +190,7 @@ struct SorteoView: View {
             }
             .padding(.horizontal, 17)
         }
-        .sensoryFeedback(.success, trigger: movie.id)
+        .task(id: movie.id) { Haptics.win() }
     }
 }
 
@@ -211,12 +211,12 @@ private struct SpinView: View {
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement()
         .accessibilityLabel("Sorteando")
-        .sensoryFeedback(.impact(weight: .light), trigger: at)
         .task {
             for step in 1..<max(2, reel.count) {
                 try? await Task.sleep(for: .seconds(Sorteo.delay(step: step, of: reel.count - 1)))
                 if Task.isCancelled { return }
                 at = step
+                Haptics.tick(Double(step) / Double(max(1, reel.count - 1)))
             }
             try? await Task.sleep(for: .seconds(0.45))
             if !Task.isCancelled { done() }

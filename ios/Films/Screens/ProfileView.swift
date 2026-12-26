@@ -43,6 +43,8 @@ struct ProfileView: View {
                     }
                     .padding(.vertical, 15)
                 }
+                icon
+                animations
                 VStack(alignment: .leading, spacing: 0) {
                     if account.user != nil {
                         Button("Cerrar sesión") { leaving = true }
@@ -61,6 +63,53 @@ struct ProfileView: View {
         }
         .rootScreen()
         .refreshable { await account.refresh() }
+    }
+
+    private var icon: some View {
+        Panel(title: "Ícono", note: "El color de la cámara en la pantalla de inicio. Lleva gorro de Santa del 1 al 25 de diciembre y fuegos artificiales del 26 al 31: cambia al abrir Films, y iOS avisa cada vez.") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 13) {
+                ForEach(Accent.allCases) { iconChoice($0) }
+            }
+            .padding(.vertical, 15)
+        }
+    }
+
+    private func iconChoice(_ item: Accent) -> some View {
+        let on = settings.icon == item
+        return Button { Task { await choose(icon: item) } } label: {
+            VStack(spacing: 6) {
+                IconTile(color: item).padding(4)
+                    .overlay { if on { RoundedRectangle(cornerRadius: 17).strokeBorder(.pantalla, lineWidth: 2) } }
+                Text(item.label).font(.sans(12)).foregroundStyle(on ? .pantalla : .acomodador)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Ícono \(item.label)")
+        .accessibilityIdentifier("icono-\(item.rawValue)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: on) { _, now in now }
+    }
+
+    private func choose(icon item: Accent) async {
+        let before = settings.icon
+        settings.icon = item
+        do { try await AppIcon.apply(item) } catch {
+            settings.icon = before
+            account.toast = Toast(text: "No se pudo cambiar el ícono.", failed: true)
+        }
+    }
+
+    private var animations: some View {
+        @Bindable var settings = settings
+        return Panel(title: "Animaciones", note: "Santa pasa del 24 de noviembre al 5 de enero, y los fuegos artificiales del 26 al 31 de diciembre en su lugar. Se guarda en este iPhone.") {
+            Row("Santa en trineo") {
+                Toggle("Santa en trineo", isOn: $settings.santa).labelsHidden().tint(accent).accessibilityIdentifier("santa")
+            }
+            Row("Fuegos artificiales") {
+                Toggle("Fuegos artificiales", isOn: $settings.fireworks).labelsHidden().tint(accent).accessibilityIdentifier("fuegos")
+            }
+        }
     }
 
     private var header: some View {

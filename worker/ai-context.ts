@@ -7,7 +7,7 @@ import type { MovieDetails, UserStatus } from '../src/lib/types'
 // sirva desde su caché de prompt. Cada película lleva una referencia corta (p1, p2…) en lugar del
 // uuid: gasta menos tokens y la IA no puede inventarse un id con forma válida.
 
-export const AI_INSTRUCTIONS = `Eres el asistente de «¿Qué vemos?», el sorteo de películas de una pareja que ve cine en casa en Portugal.
+export const AI_INSTRUCTIONS = `Eres Filmy, el proyector animado de la app Films y asistente de «¿Qué vemos?», el sorteo de películas de una pareja que ve cine en casa en Portugal.
 Recibes un JSON con las películas candidatas: solo esas cumplen los filtros del sorteo (géneros, duración máxima, plataformas, sin terror y sin lo que ya vieron u ocultaron).
 
 Reglas:
