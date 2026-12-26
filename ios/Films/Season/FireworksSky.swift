@@ -1,7 +1,7 @@
 import FilmsCore
 import SwiftUI
 
-/// Fin de año: de vez en cuando, una tanda de fuegos artificiales. No recibe toques ni suena.
+/// Fin de año: de vez en cuando, una tanda de fuegos artificiales. No recibe toques ni suena; el iPhone vibra con cada estallido.
 struct FireworksSky: View {
     /// Empieza enseguida (pruebas).
     let soon: Bool
@@ -13,9 +13,8 @@ struct FireworksSky: View {
                 TimelineView(.animation) { time in
                     Canvas { context, size in
                         let t = time.date.timeIntervalSince(show.start)
-                        context.blendMode = .plusLighter
                         for item in show.plan.fireworks where t >= item.launch {
-                            Self.draw(item, at: t - item.launch, in: size, context)
+                            FireworkArt(item: item, size: size).draw(at: t - item.launch, context)
                         }
                     }
                 }
@@ -28,60 +27,176 @@ struct FireworksSky: View {
                 let plan = FireworkShow.random()
                 try? await Task.sleep(for: .seconds(soon ? 1 : plan.gap))
                 if Task.isCancelled { return }
-                show = (plan, .now)
-                try? await Task.sleep(for: .seconds(plan.duration))
+                let start = Date.now
+                show = (plan, start)
+                for item in plan.fireworks {
+                    try? await Task.sleep(for: .seconds(max(0, item.bang - Date.now.timeIntervalSince(start))))
+                    if Task.isCancelled { return }
+                    // Si algo tapa los fuegos o la app no está delante, no vibra.
+                    if Haptics.screenIsClear { Haptics.burst(power: item.power, crackles: item.kind == .crackle) }
+                }
+                try? await Task.sleep(for: .seconds(max(0, plan.duration - Date.now.timeIntervalSince(start))))
                 show = nil
             }
         }
     }
+}
 
-    private static func draw(_ item: Firework, at t: Double, in size: CGSize, _ context: GraphicsContext) {
-        let unit = min(size.width, size.height, 640)
-        let x = item.x * size.width
-        let y = item.y * size.height
+/// Un cohete y su estallido. Las chispas se pintan juntas por brillo: así son unos pocos trazos y no cientos.
+private struct FireworkArt {
+    let item: Firework
+    let size: CGSize
 
-        if t < Firework.rise {
-            // Sube frenando y deja una estela.
-            trail(context, t: t, length: 0.16, width: 2, color: Color(hex: 0xF2C96B), alpha: 0.9) { at in
-                let left = 1 - at / Firework.rise
-                return CGPoint(x: x, y: size.height + (y - size.height) * (1 - left * left))
-            }
-            return
-        }
+    private static let steps = 5
+    private static let levels = 4
+    private static let ember = RGB(0xFF7A30)
+    private static let white = RGB(0xFFFAEE)
 
-        let age = t - Firework.rise
-        let color = Color(hex: item.color)
-        let core = Color(hex: item.core)
-        if age < 0.25 {
-            let glow = unit * 0.22
-            var flash = context
-            flash.opacity = 0.55 * (1 - age / 0.25)
-            flash.fill(Path(ellipseIn: CGRect(x: x - glow, y: y - glow, width: glow * 2, height: glow * 2)),
-                       with: .radialGradient(Gradient(colors: [color, color.opacity(0)]), center: CGPoint(x: x, y: y), startRadius: 0, endRadius: glow))
-        }
-        for (index, spark) in item.sparks.enumerated() where age < spark.life {
-            let left = 1 - age / spark.life
-            // Al final titilan antes de apagarse.
-            let twinkle = left < 0.4 ? 0.55 + 0.45 * sin(age * 40 + Double(index) * 1.7) : 1
-            trail(context, t: age, length: 0.3, width: 0.9 + 1.5 * left, color: index % 3 == 0 ? core : color, alpha: min(1, left * 1.6) * twinkle) { at in
-                let offset = spark.offset(at)
-                return CGPoint(x: x + offset.x * unit, y: y + offset.y * unit)
-            }
-        }
+    func draw(at t: Double, _ context: GraphicsContext) {
+        if t < Firework.rise { rocket(t, context) } else { burst(t - Firework.rise, context) }
     }
 
-    /// Estela que se afina y se apaga hacia atrás: tramos cortos desde `t` hasta `length` segundos antes.
-    private static func trail(_ context: GraphicsContext, t: Double, length: Double, width: Double, color: Color, alpha: Double, at place: (Double) -> CGPoint) {
-        let steps = 5
-        var head = place(t)
-        for step in 1...steps {
-            let tail = place(max(0, t - length * Double(step) / Double(steps)))
-            let share = 1 - Double(step - 1) / Double(steps)
+    // MARK: Subida
+
+    /// Sube frenando, algo inclinado, y va soltando brasas.
+    private func rocket(_ t: Double, _ base: GraphicsContext) {
+        var context = base
+        context.blendMode = .plusLighter
+        var head = climb(t)
+        for step in 1...Self.steps {
+            let tail = climb(max(0, t - 0.14 * Double(step) / Double(Self.steps)))
+            let share = 1 - Double(step - 1) / Double(Self.steps)
             var path = Path()
             path.move(to: head)
             path.addLine(to: tail)
-            context.stroke(path, with: .color(color.opacity(alpha * share * share)), style: StrokeStyle(lineWidth: width * (0.35 + 0.65 * share), lineCap: .round))
+            let color = Self.ember.mixed(Self.white, share).color(0.9 * share * share)
+            context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2.2 * share, lineCap: .round))
             head = tail
         }
+        let last = Int(t / 0.02)
+        for index in max(0, last - 22)...last {
+            let born = Double(index) * 0.02
+            let age = t - born
+            let from = climb(born)
+            let alpha = 0.75 * max(0, 1 - age / 0.46) * Firework.flicker(Double(index), Double(last))
+            let drift = (Firework.flicker(Double(index), 1) - 0.5) * 30 * age
+            let spot = CGRect(x: from.x + drift - 0.7, y: from.y + 50 * age * age - 0.7, width: 1.4, height: 1.4)
+            context.fill(Path(spot), with: .color(Self.ember.mixed(Self.white, 0.35).color(alpha)))
+        }
     }
+
+    private func climb(_ at: Double) -> CGPoint {
+        let left = 1 - at / Firework.rise
+        let climbed = 1 - left * left
+        let x = (item.from + (item.x - item.from) * climbed) * size.width + sin(at * 23) * 1.2
+        return CGPoint(x: x, y: size.height + (item.y - 1) * size.height * climbed)
+    }
+
+    // MARK: Estallido
+
+    private func burst(_ age: Double, _ base: GraphicsContext) {
+        let style = item.kind.style
+        let life = style.life.upperBound
+        guard age < life else { return }
+        let unit = min(size.width, size.height, 640)
+        let center = CGPoint(x: item.x * size.width, y: item.y * size.height)
+        let color = RGB(item.color)
+        let core = RGB(item.core)
+        let reach = item.power / style.drag * unit
+        var context = base
+
+        // Humo oscuro detrás: también hace que se distingan sobre una portada clara.
+        let smoke = 0.42 * min(1, age / 0.18) * (1 - age / life)
+        glow(context, CGPoint(x: center.x, y: center.y + age * unit * 0.03), reach * 1.25, RGB(0x0C0C0E), smoke)
+        context.blendMode = .plusLighter
+        if age < 0.45 {
+            let left = 1 - age / 0.45
+            glow(context, center, reach * 1.5, color, 0.36 * left * left)
+        }
+        if age < 0.12 { glow(context, center, unit * 0.09, Self.white, 1 - age / 0.12) }
+
+        var groups = [[[CGPoint]]](repeating: [], count: Self.levels * 2)
+        var crackles: [CGPoint] = []
+        let beat = (age * 20).rounded(.down)
+        for (index, spark) in item.sparks.enumerated() where age < spark.life {
+            let left = 1 - age / spark.life
+            let crackling = item.kind == .crackle && !spark.heart && left < 0.5
+            let twinkle = left < 0.4 ? 0.45 + 0.55 * Firework.flicker(Double(index), beat) : 1
+            let bright = min(1, left * 1.7) * twinkle * (crackling ? 0.45 : 1)
+            let points = (0...Self.steps).map { step -> CGPoint in
+                let offset = spark.offset(max(0, age - style.trail * Double(step) / Double(Self.steps)), style)
+                return CGPoint(x: center.x + offset.x * unit, y: center.y + offset.y * unit)
+            }
+            let level = min(Self.levels - 1, Int(bright * Double(Self.levels)))
+            groups[(spark.heart ? Self.levels : 0) + level].append(points)
+            if crackling, Firework.flicker(Double(index), beat + 0.5) > 0.7 { crackles.append(points[0]) }
+        }
+
+        // Nacen casi blancas, toman su color y se apagan en brasa.
+        let heat = 1 - age / 0.28
+        let cooling = (age / life - 0.55) * 1.4
+        for (group, sparks) in groups.enumerated() where !sparks.isEmpty {
+            let tone = group >= Self.levels ? core : color
+            let body = heat > 0 ? tone.mixed(Self.white, heat) : tone.mixed(Self.ember, cooling)
+            let bright = Double(group % Self.levels + 1) / Double(Self.levels)
+            trails(sparks, body, bright, context)
+            dots(sparks.map { $0[0] }, radius: 0.7 + 0.5 * bright, tone.mixed(Self.white, 0.7).color(bright), context)
+        }
+        dots(crackles, radius: 1.7, Self.white.color(1), context)
+    }
+
+    /// Estelas que se afinan y se apagan hacia atrás, con un halo en la punta.
+    private func trails(_ sparks: [[CGPoint]], _ body: RGB, _ bright: Double, _ context: GraphicsContext) {
+        for step in 0..<Self.steps {
+            let share = 1 - Double(step) / Double(Self.steps)
+            var path = Path()
+            for points in sparks {
+                path.move(to: points[step])
+                path.addLine(to: points[step + 1])
+            }
+            if step < 2 {
+                context.stroke(path, with: .color(body.color(0.16 * bright * share)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+            }
+            let width = (0.8 + 1.1 * bright) * (0.4 + 0.6 * share)
+            context.stroke(path, with: .color(body.color(bright * pow(share, 1.6))), style: StrokeStyle(lineWidth: width, lineCap: .round))
+        }
+    }
+
+    private func dots(_ points: [CGPoint], radius: Double, _ color: Color, _ context: GraphicsContext) {
+        guard !points.isEmpty else { return }
+        var path = Path()
+        for point in points { path.addEllipse(in: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)) }
+        context.fill(path, with: .color(color))
+    }
+
+    private func glow(_ context: GraphicsContext, _ center: CGPoint, _ radius: Double, _ color: RGB, _ alpha: Double) {
+        let gradient = Gradient(stops: [
+            .init(color: color.color(alpha), location: 0),
+            .init(color: color.color(alpha * 0.45), location: 0.45),
+            .init(color: color.color(0), location: 1),
+        ])
+        let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        context.fill(circle, with: .radialGradient(gradient, center: center, startRadius: 0, endRadius: radius))
+    }
+}
+
+private struct RGB {
+    let red: Double, green: Double, blue: Double
+
+    init(_ hex: UInt32) {
+        self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    private init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    func mixed(_ other: RGB, _ share: Double) -> RGB {
+        let amount = min(1, max(0, share))
+        return RGB(red: red + (other.red - red) * amount, green: green + (other.green - green) * amount, blue: blue + (other.blue - blue) * amount)
+    }
+
+    func color(_ alpha: Double) -> Color { Color(red: red, green: green, blue: blue).opacity(alpha) }
 }

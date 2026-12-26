@@ -18,8 +18,15 @@ public enum Season {
         return snows(day) ? .santa : nil
     }
 
-    /// Gorro de Navidad en el logo: todo diciembre.
-    public static func hat(_ day: String) -> Bool { day.dropFirst(5).hasPrefix("12") }
+    /// Lo que lleva el logo, y el ícono de la app: gorro de Santa o fuegos artificiales detrás.
+    public enum Look: String, Sendable, CaseIterable { case hat = "gorro", fireworks = "fuegos" }
+
+    /// Gorro del 1 al 25 de diciembre; fuegos del 26 al 31.
+    public static func look(_ day: String) -> Look? {
+        let date = day.dropFirst(5)
+        if date >= "12-01" && date <= "12-25" { return .hat }
+        return date >= "12-26" && date <= "12-31" ? .fireworks : nil
+    }
 }
 
 /// Cuándo, a qué altura y hacia dónde cruza la pantalla el trineo.

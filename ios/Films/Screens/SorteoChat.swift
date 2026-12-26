@@ -72,18 +72,20 @@ struct ChatView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 21) {
-                ForEach(Array(chat.turns.enumerated()), id: \.offset) { _, turn in
+                ForEach(Array(chat.turns.enumerated()), id: \.offset) { index, turn in
                     if turn.mine {
                         Text(turn.text).font(.sans(16)).foregroundStyle(.pantalla)
                             .padding(.horizontal, 15).padding(.vertical, 9)
                             .background(.palco, in: .rect(cornerRadii: .init(topLeading: 18, bottomLeading: 18, bottomTrailing: 5, topTrailing: 18)))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.leading, 51)
-                    } else { answer(turn) }
+                    } else { answer(turn, latest: index == chat.turns.count - 1) }
                 }
                 if chat.thinking {
-                    Label(chat.started ? "Pensando…" : "Eligiendo entre todas las candidatas…", systemImage: "sparkles")
-                        .font(.sans(15)).foregroundStyle(.acomodador).symbolEffect(.pulse)
+                    HStack(spacing: 13) {
+                        Filmy(mood: .thinking).frame(width: 58)
+                        Text(chat.started ? "Filmy está pensando…" : "Filmy está eligiendo entre todas las candidatas…").font(.sans(15)).foregroundStyle(.acomodador)
+                    }
                 }
                 if let failure = chat.failure {
                     VStack(alignment: .leading, spacing: 13) {
@@ -102,12 +104,13 @@ struct ChatView: View {
         }
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
+        .sensoryFeedback(trigger: chat.turns.count) { _, _ in chat.turns.last?.mine == false ? .success : nil }
         .safeAreaInset(edge: .bottom) { composer }
     }
 
-    private func answer(_ turn: AI.Turn) -> some View {
+    private func answer(_ turn: AI.Turn, latest: Bool) -> some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text(turn.text).font(.serifRegular(19)).lineSpacing(3).foregroundStyle(.pantalla)
+            FilmySays(text: turn.text, latest: latest)
             ForEach(turn.picks ?? []) { pick in
                 if let movie = catalog.movie(pick.id) {
                     Button {
@@ -156,7 +159,7 @@ struct ChatView: View {
                 .scrollIndicators(.hidden)
             }
             HStack(spacing: 9) {
-                TextField("Mensaje para la IA", text: $draft, prompt: Text(chat.started ? "Pidan otra cosa…" : "Esperando la primera respuesta…").foregroundStyle(.acomodador))
+                TextField("Mensaje para Filmy", text: $draft, prompt: Text(chat.started ? "Pídanle otra cosa a Filmy…" : "Esperando la primera respuesta…").foregroundStyle(.acomodador))
                     .font(.sans(17)).foregroundStyle(.pantalla)
                     .submitLabel(.send)
                     .onSubmit(send)

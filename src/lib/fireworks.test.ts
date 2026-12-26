@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIREWORKS_MAX_GAP_MS, FIREWORKS_MIN_GAP_MS, planFireworks, RISE_S, sparkOffset } from './fireworks'
+import { flicker, FIREWORKS_MAX_GAP_MS, FIREWORKS_MIN_GAP_MS, planFireworks, RISE_S, sparkOffset } from './fireworks'
 
 describe('planFireworks', () => {
   it('lanza de 5 a 8 cohetes, dentro de la pantalla y uno tras otro', () => {
@@ -28,10 +28,26 @@ describe('planFireworks', () => {
 
 describe('sparkOffset', () => {
   it('sale del centro, frena y acaba cayendo', () => {
-    const spark = { vx: 1, vy: 0, life: 2 }
-    expect(sparkOffset(spark, 0)).toEqual({ x: 0, y: 0 })
-    const [a, b, c] = [0.3, 0.6, 0.9].map((t) => sparkOffset(spark, t))
+    const spark = { vx: 1, vy: 0 }
+    expect(sparkOffset(spark, 0, 'peony')).toEqual({ x: 0, y: 0 })
+    const [a, b, c] = [0.3, 0.6, 0.9].map((t) => sparkOffset(spark, t, 'peony'))
     expect(b.x - a.x).toBeGreaterThan(c.x - b.x)
     expect(c.y - b.y).toBeGreaterThan(b.y - a.y)
+  })
+
+  it('el sauce cae más que los demás', () => {
+    const still = { vx: 0, vy: 0 }
+    expect(sparkOffset(still, 2, 'willow').y).toBeGreaterThan(sparkOffset(still, 2, 'peony').y)
+  })
+})
+
+describe('flicker', () => {
+  it('es fijo y está entre 0 y 1', () => {
+    for (let index = 0; index < 100; index++) {
+      const value = flicker(index, 7)
+      expect(value).toBe(flicker(index, 7))
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThan(1)
+    }
   })
 })

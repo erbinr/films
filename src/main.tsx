@@ -4,6 +4,9 @@ import '@fontsource-variable/fraunces/wght.css'
 import '@fontsource-variable/outfit/wght.css'
 import './index.css'
 import App from './App.tsx'
+import { dressFavicon } from '@/lib/favicon'
+
+dressFavicon()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -297,7 +297,7 @@ private let tokenBody = #"{"access_token":"nuevo","refresh_token":"r2","expires_
 @Suite struct SeasonTests {
     @Test func fechas() {
         #expect(["2026-11-23", "2026-11-24", "2026-12-31", "2027-01-05", "2027-01-06"].map(Season.snows) == [false, true, true, true, false])
-        #expect(Season.hat("2026-12-01") && !Season.hat("2027-01-01"))
+        #expect(["2026-11-30", "2026-12-01", "2026-12-25", "2026-12-26", "2026-12-31", "2027-01-01"].map(Season.look) == [nil, .hat, .hat, .fireworks, .fireworks, nil])
     }
 
     @Test func fuegosDel26Al31() {
@@ -316,9 +316,19 @@ private let tokenBody = #"{"access_token":"nuevo","refresh_token":"r2","expires_
 
     @Test func lasChispasFrenanYCaen() {
         let spark = Spark(vx: 1, vy: 0, life: 2)
-        let (a, b, c) = (spark.offset(0.3), spark.offset(0.6), spark.offset(0.9))
-        #expect(spark.offset(0).x == 0 && spark.offset(0).y == 0)
+        let style = Firework.Kind.peony.style
+        let (a, b, c) = (spark.offset(0.3, style), spark.offset(0.6, style), spark.offset(0.9, style))
+        #expect(spark.offset(0, style).x == 0 && spark.offset(0, style).y == 0)
         #expect(b.x - a.x > c.x - b.x && c.y - b.y > b.y - a.y)
+    }
+
+    @Test func filmyHablaPalabraAPalabra() {
+        let text = "Para esta noche, algo que atrape."
+        #expect(Speech.words(text) == 6 && Speech.seconds(String(repeating: "palabra ", count: 300)) == 4)
+        #expect(text[..<Speech.spoken(text, elapsed: 0)].isEmpty)
+        #expect(text[..<Speech.spoken(text, elapsed: 0.1)] == "Para esta")
+        #expect(text[..<Speech.spoken(text, elapsed: 9)] == text[...])
+        #expect(Speech.spoken("", elapsed: 0) == "".endIndex)
     }
 
     @Test func laRisaSuenaTresVecesYNoSatura() {

@@ -173,6 +173,7 @@ final class RecorridoTests: XCTestCase {
         capture("40-sorteo", after: 1)
         app.buttons["sortear"].tap()
         XCTAssertTrue(element("propuesta").waitForExistence(timeout: 10), "La IA de ejemplo no contestó")
+        capture("41-sorteo-ia-hablando", after: 0)
         capture("41-sorteo-ia")
         app.buttons["Cambiar opciones"].firstMatch.tap()
         app.buttons["Al azar"].firstMatch.tap()
@@ -219,7 +220,36 @@ final class RecorridoTests: XCTestCase {
         XCTAssertTrue(wait(3) { toggle.value as? String == "1" }, "Los fuegos no se encendieron")
     }
 
+    func testIcono() {
+        launch()
+        tab("Perfil")
+        let coral = app.buttons["icono-coral"].firstMatch
+        for _ in 0..<6 where !(coral.exists && coral.isHittable) { app.swipeUp() }
+        XCTAssertTrue(coral.isHittable, "Perfil no tiene los íconos")
+        capture("63-iconos", after: 1)
+        coral.tap()
+        acceptIconNotice()
+        XCTAssertTrue(wait(5) { coral.isSelected }, "El ícono coral no quedó elegido")
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let home = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        home.name = "64-pantalla-de-inicio"
+        home.lifetime = .keepAlways
+        add(home)
+        app.activate()
+        app.buttons["icono-cream"].firstMatch.tap()
+        acceptIconNotice()
+    }
+
     // MARK: Ayudas
+
+    /// iOS avisa de cada cambio de ícono; el aviso es del sistema y puede salir dentro o fuera de la app.
+    private func acceptIconNotice() {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(wait(6) { self.app.alerts.firstMatch.exists || system.alerts.firstMatch.exists }, "iOS no avisó del cambio de ícono")
+        let alert = app.alerts.firstMatch.exists ? app.alerts.firstMatch : system.alerts.firstMatch
+        alert.buttons.firstMatch.tap()
+    }
 
     private func launch(_ extra: String..., season: String = "NO", welcomed: String? = "YES") {
         app = XCUIApplication()

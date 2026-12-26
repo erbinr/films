@@ -2,7 +2,7 @@
 // Todo ocurre en el dispositivo: sin servicios externos.
 import { formatRating, todayInLisbon } from '@/lib/format'
 import { tmdbSized } from '@/lib/posters'
-import { isHatSeason } from '@/lib/season'
+import { logoLook } from '@/lib/season'
 import type { Story, StoryPoster, SummaryStory } from '@/lib/stories'
 
 const W = 720
@@ -64,7 +64,7 @@ export async function recordStories(stories: Story[], onProgress?: (share: numbe
   if (!mime) throw new Error('Este navegador no puede grabar video.')
   await document.fonts?.ready
   const images = await loadPosters(stories)
-  const withHat = isHatSeason(todayInLisbon())
+  const withHat = logoLook(todayInLisbon()) === 'hat'
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
@@ -104,7 +104,7 @@ export async function recordStories(stories: Story[], onProgress?: (share: numbe
 export async function renderSummaryPhoto(summary: SummaryStory): Promise<File> {
   await document.fonts?.ready
   const images = await loadPosters([summary])
-  const withHat = isHatSeason(todayInLisbon())
+  const withHat = logoLook(todayInLisbon()) === 'hat'
   const scale = 1.5
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(W * scale)

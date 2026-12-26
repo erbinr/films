@@ -2,8 +2,9 @@
 
 App nativa en SwiftUI. Lee el mismo catálogo que la web (Supabase, clave publicable con RLS). iOS 18 o posterior.
 
-- `Films/`: la app. Colores y tipografías en `Theme/`, pantallas en `Screens/`, recuento y su video en `Recap/`, nieve y trineo en `Season/`.
+- `Films/`: la app. Colores y tipografías en `Theme/`, pantallas en `Screens/`, recuento y su video en `Recap/`, nieve, trineo y fuegos en `Season/`.
 - `FilmsCore/`: paquete Swift con los modelos, los filtros y la lectura de datos. Sin interfaz, con tests que corren en Linux.
+- `tools/iconos.cjs`: dibuja los íconos alternativos (color de la cámara y temporada) a partir del principal.
 - `FilmsUITests/`: recorre la app con el catálogo real y saca capturas.
 
 ## Probar

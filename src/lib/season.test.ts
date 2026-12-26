@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isHatSeason, isSnowSeason, seasonShow } from './season'
+import { isSnowSeason, logoLook, seasonShow } from './season'
 
 describe('isSnowSeason', () => {
   it('cubre del 24 de noviembre al 5 de enero', () => {
@@ -12,12 +12,10 @@ describe('isSnowSeason', () => {
   })
 })
 
-describe('isHatSeason', () => {
-  it('solo en diciembre', () => {
-    expect(isHatSeason('2026-11-30')).toBe(false)
-    expect(isHatSeason('2026-12-01')).toBe(true)
-    expect(isHatSeason('2026-12-31')).toBe(true)
-    expect(isHatSeason('2027-01-01')).toBe(false)
+describe('logoLook', () => {
+  it('gorro del 1 al 25 de diciembre y fuegos del 26 al 31', () => {
+    const looks = ['2026-11-30', '2026-12-01', '2026-12-25', '2026-12-26', '2026-12-31', '2027-01-01'].map(logoLook)
+    expect(looks).toEqual([null, 'hat', 'hat', 'fireworks', 'fireworks', null])
   })
 })
 
